@@ -1,8 +1,8 @@
 // Don't Drop It: game rules and physics. No drawing here, so it can also run in Node for tests.
 (function (root, make) {
-  if (typeof module === 'object' && module.exports) module.exports = make();
-  else root.Sim = make();
-})(this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = make(require('./levels.js'));
+  else root.Sim = make(root.Levels);
+})(this, function (Levels) {
   const DT = 1 / 240, G = 1900;
   // Movement feel. Speeds are pixels per second; the *_G values are gravity in each part of a jump.
   const RUN = 310, JUMP = 640, JUMP_HOLD = 0.07, KICK = 610;
@@ -20,37 +20,19 @@
     cake: { name: 'Wedding cake', w: 132, h: 118, m: 0.6, frag: 1.3, bounce: 0.02 },
   };
 
-  function level() {
-    const roof = (x, y, w) => ({ kind: 'roof', x, y, w, h: 900 });
-    const crate = (x, y, w, h) => ({ kind: 'crate', x, y, w, h });
-    return {
-      solids: [
-        roof(-400, 600, 1300), crate(600, 555, 150, 45),
-        roof(1000, 600, 700), crate(1270, 555, 110, 45), crate(1380, 510, 130, 90),
-        roof(1820, 560, 880), { kind: 'sign', x: 2110, y: 285, w: 360, h: 60 }, crate(2250, 532, 100, 28),
-        { kind: 'lift', x: 2715, y: 560, w: 270, h: 26, x0: 2715, x1: 2955, speed: 0.9, vx: 0 },
-        roof(3240, 560, 910),
-        roof(4260, 540, 180), roof(4540, 505, 180),
-        roof(4820, 540, 1500), { kind: 'belt', x: 5060, y: 526, w: 300, h: 14, push: -120 }, crate(5520, 495, 130, 45),
-      ],
-      balls: [{ px: 3700, py: 40, len: 405, r: 38, amp: 0.95, speed: 1.9 }],
-      checkpoints: [150, 1110, 1920, 3340, 4960],
-      goal: 5880, pit: 1150,
-    };
-  }
-
   // Everything that changes during play, so a game can be sent to other computers and restored.
-  const PF = ['x', 'y', 'vx', 'vy', 'grip', 'ramp', 'hang', 'ground', 'hold', 'jWas', 'gWas', 'coyote', 'early', 'kick', 'tired', 'rising', 'carry', 'face', 'walk', 'blame', 'falls', 'slips', 'pushing', 'skid', 'alone', 'solo', 'bot'];
-  const FLAGS = new Set(['ground', 'rising', 'pushing', 'skid', 'bot']);
+  const PF = ['x', 'y', 'vx', 'vy', 'grip', 'ramp', 'hang', 'ground', 'hold', 'jWas', 'gWas', 'coyote', 'early', 'kick', 'tired', 'rising', 'carry', 'face', 'walk', 'blame', 'falls', 'slips', 'pushing', 'skid', 'alone', 'solo', 'ice', 'bot'];
+  const FLAGS = new Set(['ground', 'rising', 'pushing', 'skid', 'ice', 'bot']);
   const OF = ['x', 'y', 'vx', 'vy', 'a', 'va', 'flip'];
   const GF = ['t', 'time', 'health', 'check', 'hitCool', 'drops'];
   const STATES = ['play', 'won', 'smashed'];
   const num = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
-  const liftX = (s, t) => s.x0 + (s.x1 - s.x0) * (0.5 - 0.5 * Math.max(-1, Math.min(1, 1.5 * Math.cos(t * s.speed)))); // waits at each side
+  const TILE_HOLD = 1.1, TILE_BACK = 4; // seconds a tile holds after the first step, and until it's back
+  const between = (a, b, s, t) => a + (b - a) * (0.5 - 0.5 * Math.max(-1, Math.min(1, 1.5 * Math.cos(t * s.speed)))); // waits at each side
 
   class Game {
-    constructor({ players = 2, bots = [], cargo = 'piano', auto = false } = {}) {
-      Object.assign(this, level());
+    constructor({ players = 2, bots = [], cargo = 'piano', auto = false, level = 0 } = {}) {
+      Object.assign(this, Levels.make(level)); this.level = level; this.tiles = this.solids.filter((s) => s.kind === 'tile');
       this.n = players; this.auto = auto; this.cargo = cargo;
       const c = CARGO[cargo];
       this.obj = { w: c.w * (1 + 0.3 * (players - 2)), h: c.h, m: c.m, frag: c.frag, bounce: c.bounce };
@@ -72,21 +54,30 @@
     }
 
     save() {
-      return [GF.map((k) => num(this[k])).concat(STATES.indexOf(this.state)), OF.map((k) => num(this.obj[k])),
+      return [GF.map((k) => num(this[k])).concat(STATES.indexOf(this.state), this.tiles.map((s) => num(s.c))), OF.map((k) => num(this.obj[k])),
         ...this.players.map((p) => PF.map((k) => num(p[k])).concat(p.in.l | p.in.r << 1 | p.in.j << 2 | p.in.g << 3, num(p.in.s || 1)))];
     }
     // Data from another computer: anything that isn't the right shape is ignored.
     load(d) {
       if (!Array.isArray(d) || d.length !== this.n + 2 || !d.every((a) => Array.isArray(a) && a.every(Number.isFinite))) return false;
-      if (d[0].length !== GF.length + 1 || d[1].length !== OF.length || d.slice(2).some((a) => a.length !== PF.length + 2)) return false;
+      if (d[0].length !== GF.length + 1 + this.tiles.length || d[1].length !== OF.length || d.slice(2).some((a) => a.length !== PF.length + 2)) return false;
       GF.forEach((k, i) => { this[k] = d[0][i]; }); this.state = STATES[d[0][GF.length]] || 'play';
       OF.forEach((k, i) => { this.obj[k] = d[1][i]; }); this.obj.flip = !!this.obj.flip;
       this.players.forEach((p, n) => {
         const a = d[n + 2]; PF.forEach((k, i) => { p[k] = FLAGS.has(k) ? !!a[i] : a[i]; });
         const b = a[PF.length]; p.in = { l: b & 1, r: b >> 1 & 1, j: b >> 2 & 1, g: b >> 3 & 1, s: a[PF.length + 1] };
       });
-      for (const s of this.solids) if (s.kind === 'lift') s.x = liftX(s, this.t);
+      this.tiles.forEach((s, i) => { s.c = d[0][GF.length + 1 + i]; });
+      this.moveSolids();
       return true;
+    }
+
+    moveSolids(dt) {
+      for (const s of this.solids) {
+        if (s.kind === 'lift') { const nx = between(s.x0, s.x1, s, this.t); s.vx = dt ? (nx - s.x) / dt : s.vx; s.x = nx; }
+        if (s.kind === 'hoist') s.y = between(s.y0, s.y1, s, this.t);
+        if (s.kind === 'tile') { if (s.c && dt) s.c += dt; if (s.c > TILE_BACK) s.c = 0; s.y = s.c > TILE_HOLD ? s.y0 + 5000 : s.y0; }
+      }
     }
 
     floorAt(x) { return Math.min(...this.solids.filter((s) => s.kind === 'roof' && x > s.x && x < s.x + s.w).map((s) => s.y)); }
@@ -174,7 +165,8 @@
         const ax = p.x + dir * 30;
         const wall = this.solids.find((s) => ax > s.x && ax < s.x + s.w && s.y < p.y - STEP && s.y + s.h > p.y - PH);
         const under = this.solids.some((s) => ax > s.x && ax < s.x + s.w && s.y >= p.y - STEP && s.y < p.y + 150);
-        if (wall) inp.j = 1;
+        if (wall && p.y - wall.y > 110) dir = 0; // far too high: wait for the lift
+        else if (wall) inp.j = 1;
         else if (!under) {
           const land = this.solids.some((s) => {
             const edge = dir > 0 ? s.x - p.x : p.x - (s.x + s.w);
@@ -195,12 +187,11 @@
       const o = this.obj;
       this.t += DT; this.time += DT; this.hitCool -= DT;
 
-      for (const s of this.solids) if (s.kind === 'lift') {
-        const nx = liftX(s, this.t);
-        s.vx = (nx - s.x) / DT; s.x = nx;
-      }
+      this.moveSolids(DT);
 
       let fx = 0, fy = o.m * G, tq = 0;
+      const breeze = (x) => { let a = 0; for (const z of this.winds) if (x > z.x && x < z.x + z.w) a += z.force * (0.65 + 0.35 * Math.sin(this.t * 1.4)); return a; };
+      fx += breeze(o.x) * o.m;
       for (const p of this.players) {
         const inp = p.bot || this.auto ? this.think(p) : p.in;
         if (inp.g && !p.gWas) this.toggleGrip(p);
@@ -213,7 +204,7 @@
         const rate = !p.ground ? (push ? AIR : 600) : towed ? DRAGGED : !push ? STOP : rel * push < 0 ? TURN : START;
         if (p.ground && push && rel * push < -150 && !p.skid) this.emit('skid', p.x, p.y, 0, p.i);
         p.skid = p.ground && push && rel * push < -20; p.pushing = push !== 0;
-        const acc = rate * DT;
+        const acc = rate * (p.ground && p.ice && !towed ? 0.28 : 1) * DT;
         p.vx += Math.max(-acc, Math.min(acc, want - p.vx));
         if (inp.r !== inp.l) p.face = inp.r ? 1 : -1;
         p.walk += Math.abs(p.vx - (p.carry || 0)) * DT;
@@ -230,6 +221,7 @@
         // Let go early for a short hop. Hangs a moment at the top, then drops fast.
         if (p.vy >= 0 || p.ground) p.rising = false;
         const fall = p.ground || p.hang > 0.15 ? G : Math.abs(p.vy) < 90 && inp.j ? TOP_G : p.vy > 0 ? FALL_G : p.rising && !inp.j ? CUT_G : RISE_G;
+        if (!p.ground) p.vx += breeze(p.x) * 0.6 * DT;
         p.vy = Math.min(MAX_FALL, p.vy + fall * DT);
         if (p.grip >= 0) {
           p.ramp = Math.min(1, p.ramp + DT / 0.5);
@@ -273,12 +265,12 @@
         }
       }
       if (o.y > this.pit || this.players.every((p) => p.y > this.pit)) {
-        this.drops++; this.emit('pit', o.x, 700);
-        for (const p of this.players) if (p.y > 700) p.falls++;
+        this.drops++; this.emit('pit', o.x, this.pit - 450);
+        for (const p of this.players) if (p.y > this.pit - 450) p.falls++;
         this.hurt(18); if (this.state === 'play') this.spawn();
       }
       const next = this.checkpoints[this.check + 1];
-      if (next && o.x > next && o.y < 600) { this.check++; this.emit('check', next, o.y); }
+      if (next && o.x > next && o.y < this.floorAt(next)) { this.check++; this.emit('check', next, o.y); }
       if (o.x > this.goal && this.players.some((p) => p.grip >= 0 && p.ground)) { this.state = 'won'; this.emit('win', o.x, o.y); }
     }
 
@@ -297,7 +289,11 @@
       const was = p.ground, v = p.vy;
       p.y += p.vy * DT; p.ground = false; p.carry = 0;
       for (const s of this.solids) if (hit(s)) {
-        if (p.vy >= 0 && p.y - s.y < 16) { p.y = s.y; p.vy = 0; p.ground = true; p.carry = s.vx || s.push || 0; }
+        if (p.vy >= 0 && p.y - s.y < 16) { 
+          p.y = s.y; p.ice = !!s.ice; p.carry = s.vx || s.push || 0;
+          if (s.kind === 'tile' && !s.c) { s.c = DT; this.emit('crack', s.x + s.w / 2, s.y); }
+          if (s.kind === 'pad') { p.vy = -s.power; p.rising = false; p.coyote = p.hold = 0; this.emit('boing', p.x, p.y, 0, p.i); } else { p.vy = 0; p.ground = true; }
+        }
         else if (p.vy < 0 && s.y + s.h - (p.y - PH) < 16) { p.y = s.y + s.h + PH; p.vy = 0; p.hold = 0; }
       }
       // keep feet on the floor between tiny steps so "ground" doesn't flicker

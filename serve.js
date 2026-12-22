@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5173, HOST = process.env.HOST || '0.0.0.0';
-const FILES = { 'index.html': 'text/html', 'sim.js': 'text/javascript', 'net.js': 'text/javascript', 'audio.js': 'text/javascript' };
+const FILES = { 'index.html': 'text/html', 'levels.js': 'text/javascript', 'sim.js': 'text/javascript', 'net.js': 'text/javascript', 'audio.js': 'text/javascript' };
 
 const web = require('http').createServer((q, r) => {
   const name = q.url.split('?')[0].slice(1) || 'index.html';
