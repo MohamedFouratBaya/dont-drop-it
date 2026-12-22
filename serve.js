@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5173, HOST = process.env.HOST || '0.0.0.0';
-const FILES = { 'index.html': 'text/html', 'levels.js': 'text/javascript', 'sim.js': 'text/javascript', 'worlds.js': 'text/javascript', 'net.js': 'text/javascript', 'audio.js': 'text/javascript' };
+const FILES = { 'index.html': 'text/html', 'levels.js': 'text/javascript', 'sim.js': 'text/javascript', 'worlds.js': 'text/javascript', 'looks.js': 'text/javascript', 'net.js': 'text/javascript', 'audio.js': 'text/javascript' };
 
 // Everyone in a room must run the same version, or their levels and physics won't match.
 const BUILD = crypto.createHash('sha256').update(Object.keys(FILES).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('')).digest('hex').slice(0, 12);

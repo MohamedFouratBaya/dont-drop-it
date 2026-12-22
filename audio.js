@@ -50,6 +50,15 @@ const Snd = (() => {
     bear(d) { const k = Math.min(1, d / 16); noise(0.16, { v: 0.4, f: 260, to: 90 }); for (let i = 0; i < 3; i++) tone(120 + i * 7, 0.4 + k * 0.4, { type: 'sawtooth', v: 0.14 + k * 0.08, to: 55, a: 0.05, lp: 700, at: later(0.05 + i * 0.03) }); },
     cake(d) { noise(0.2, { v: 0.5, f: 1700, to: 200, q: 1.5 }); tone(330, 0.16, { v: 0.25, to: 70 }); for (let i = 0; i < 3; i++) noise(0.06, { v: 0.16, f: 900 + R() * 900, to: 350, q: 4, at: later(0.1 + i * 0.07) }); if (d > 10) tone(1900, 0.3, { v: 0.05, at: later(0.06) }); },
   };
+  Object.assign(hits, {
+    tank(d) { const k = Math.min(1, d / 20); for (let i = 0; i < 3 + k * 4; i++) tone(1900 + R() * 2400, 0.22, { v: 0.05 + k * 0.05, at: later(R() * 0.09) }); noise(0.3, { v: 0.35, f: 900, to: 260, q: 1.4 }); for (let i = 0; i < 4; i++) tone(300 + R() * 300, 0.09, { v: 0.09, to: 700 + R() * 400, at: later(0.08 + i * 0.06) }); },
+    washer(d) { const k = Math.min(1, d / 20); for (const f of [140, 233, 371, 612]) tone(f * (1 + R() * 0.03), 0.4, { type: 'square', v: 0.06 + k * 0.05, lp: 1800 }); noise(0.12, { v: 0.4, f: 1500, to: 400 }); },
+    balloon() { tone(520 + R() * 200, 0.16, { type: 'sawtooth', v: 0.08, to: 900 + R() * 300, lp: 2400 }); noise(0.1, { v: 0.15, f: 1500, q: 4 }); tone(130, 0.18, { v: 0.25, to: 210 }); },
+    fireworks(d) { noise(0.12, { v: 0.35, f: 700, to: 200 }); if (d > 5) { tone(600, 0.35, { v: 0.14, to: 2600 }); noise(0.5, { v: 0.5, f: 2600, to: 180, at: later(0.3) }); for (let i = 0; i < 9; i++) noise(0.03, { v: 0.2, f: 3000 + R() * 3000, at: later(0.4 + R() * 0.5) }); } },
+    statue(d) { const k = Math.min(1, d / 14); for (const [f, v] of [[262, 0.2], [523 * 1.19, 0.12], [262 * 5.4, 0.05]]) tone(f, 1.1, { v: v * (0.6 + k) }); tone(70, 0.2, { v: 0.5, to: 40 }); },
+    cow() { noise(0.14, { v: 0.35, f: 300, to: 110 }); moo(0.3); },
+  });
+  function moo(len = 0.9) { for (const d of [1, 1.01]) { tone(150 * d, len * 0.4, { type: 'sawtooth', v: 0.13, to: 205 * d, a: 0.06, lp: 650 }); tone(205 * d, len * 0.7, { type: 'sawtooth', v: 0.13, to: 135 * d, a: 0.05, lp: 560, at: later(len * 0.36) }); } }
   const voice = [1, 0.84, 1.22, 1.42]; // each mover has their own pitch
   const sfx = {
     jump(w = 0) { const p = voice[w]; noise(0.14, { v: 0.1, f: 500, to: 1500 }); tone(230 * p, 0.13, { type: 'triangle', v: 0.13, to: 430 * p }); },
@@ -65,6 +74,8 @@ const Snd = (() => {
     boing(w = 0) { tone(130 * voice[w], 0.28, { type: 'triangle', v: 0.3, to: 520 * voice[w] }); tone(65, 0.12, { v: 0.3, to: 120 }); },
     crack() { for (let i = 0; i < 4; i++) noise(0.04, { v: 0.22, f: 900 + R() * 1200, q: 3, at: later(i * 0.05 + R() * 0.03) }); },
     gust() { noise(1.6, { v: 0.12, f: 260, to: 620, q: 0.9, a: 0.7 }); },
+    moo() { moo(); }, rumble(v = 1) { for (let i = 0; i < 5; i++) tone(62, 0.07, { type: 'square', v: 0.09 * v, lp: 260, at: later(i * 0.085) }); },
+    slosh() { noise(0.35, { v: 0.12, f: 500, to: 1100, q: 2, a: 0.1 }); },
     burn() { noise(0.35, { v: 0.35, f: 700, to: 2600, q: 0.7 }); tone(140, 0.25, { type: 'sawtooth', v: 0.1, to: 60, lp: 700 }); },
     zap() { tone(1400, 0.2, { type: 'sawtooth', v: 0.12, to: 180, lp: 3500 }); noise(0.12, { v: 0.2, f: 5200, q: 2 }); },
     boom() { noise(0.7, { v: 0.6, f: 900, to: 90 }); tone(90, 0.6, { v: 0.6, to: 30 }); },

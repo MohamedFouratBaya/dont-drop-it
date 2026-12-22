@@ -13,11 +13,18 @@
   const GRIP_K = 600, GRIP_C = 16, HANG_LIMIT = 3, REACH = 95;
   const PW = 28, PH = 46;
 
-  // m: weight, frag: how easily it breaks, bounce: how much it bounces
+  // m: weight, frag: how easily it breaks, bounce: how much it bounces, sail: how hard wind pushes it
+  // quirk: what makes it awkward (see quirks() below)
   const CARGO = {
     piano: { name: 'Piano', w: 170, h: 84, m: 0.9, frag: 1, bounce: 0.12 },
     bear: { name: 'Sleeping bear', w: 180, h: 70, m: 1.05, frag: 0.6, bounce: 0.5 },
     cake: { name: 'Wedding cake', w: 132, h: 118, m: 0.6, frag: 1.3, bounce: 0.02 },
+    tank: { name: 'Fish tank', w: 166, h: 92, m: 1, frag: 1.15, bounce: 0.05, quirk: 'leak' },
+    washer: { name: 'Washing machine', w: 128, h: 112, m: 1.05, frag: 0.7, bounce: 0.15, quirk: 'shake' },
+    balloon: { name: 'Dino balloon', w: 180, h: 110, m: 0.4, frag: 1, bounce: 0.6, sail: 1.7, float: 0.3, quirk: 'float' },
+    fireworks: { name: 'Fireworks', w: 150, h: 84, m: 0.75, frag: 0.9, bounce: 0.1, quirk: 'bang' },
+    statue: { name: 'Gold statue', w: 150, h: 122, m: 1.35, frag: 0.55, bounce: 0 },
+    cow: { name: 'Nervous cow', w: 178, h: 96, m: 1.1, frag: 0.65, bounce: 0.3, quirk: 'kick' },
   };
 
   // Everything that changes during play, so a game can be sent to other computers and restored.
@@ -35,7 +42,7 @@
       Object.assign(this, Levels.make(level)); this.level = level; this.tiles = this.solids.filter((s) => s.kind === 'tile' || s.kind === 'sink');
       this.n = players; this.auto = auto; this.cargo = cargo;
       const c = CARGO[cargo];
-      this.obj = { w: c.w * (1 + 0.3 * (players - 2)), h: c.h, m: c.m, frag: c.frag, bounce: c.bounce };
+      this.obj = { w: c.w * (1 + 0.3 * (players - 2)), h: c.h, m: c.m, frag: c.frag, bounce: c.bounce, sail: c.sail || 1, float: c.float || 1, quirk: c.quirk };
       this.obj.I = this.obj.m * (this.obj.w ** 2 + this.obj.h ** 2) / 12 * 1.3;
       this.players = Array.from({ length: players }, (_, i) => ({
         i, bot: bots.includes(i), in: { l: 0, r: 0, j: 0, g: 0 }, blame: 0, falls: 0, slips: 0, hangTime: 0, face: 1, walk: 0,
@@ -118,6 +125,9 @@
       this.hitCool = 0.22;
       const d = Math.min(45, (v - 150) * 0.045 * this.obj.frag);
       this.hurt(d); this.emit(src, x, y, d);
+      if (this.obj.quirk === 'bang' && d > 5) { // a hard knock sets off a rocket
+        this.obj.vy -= 330; this.obj.va += (x < this.obj.x ? 1 : -1) * 0.7; this.emit('bang', x, y, d);
+      }
     }
     hurt(d) {
       this.health = Math.max(0, this.health - d);
@@ -126,6 +136,18 @@
       const sum = w.reduce((a, b) => a + b, 0);
       this.players.forEach((p, i) => { p.blame += d * w[i] / sum; });
       if (this.health <= 0 && this.state === 'play') { this.state = 'smashed'; this.emit('smash', this.obj.x, this.obj.y); }
+    }
+
+    quirks() { // the cargo's own bad habits; returns extra turning force
+      const o = this.obj, tilt = Math.atan2(Math.sin(o.a), Math.cos(o.a));
+      if (o.quirk === 'shake') { // spin cycle: a few seconds of rattling, then a rest
+        const k = Math.max(0, Math.sin(this.t * 0.9)); o.vx += Math.sin(this.t * 41) * 900 * k * DT; return Math.sin(this.t * 34) * 26 * k * o.I;
+      }
+      if (o.quirk === 'kick') { // every few seconds the cow has had enough
+        const n = Math.floor(this.t / 3.6); if (n !== Math.floor((this.t - DT) / 3.6)) { o.vy -= 210; o.va += n % 2 ? 0.9 : -0.9; this.emit('moo', o.x, o.y); }
+      }
+      if (o.quirk === 'leak' && Math.abs(tilt) > 0.5 && this.players.some((p) => p.grip >= 0)) this.hurt(3.5 * DT); // water pours out when it tips
+      return 0;
     }
 
     reset() { if (this.state === 'play') { this.hurt(10); if (this.state === 'play') this.spawn(); } }
@@ -205,17 +227,19 @@
       this.moveSolids(DT);
 
       const g = this.grav, lifted = (x, y) => this.winds.some((z) => z.up && x > z.x && x < z.x + z.w && y > z.y - z.h && y < z.y + 20);
-      let fx = 0, fy = o.m * G * g, tq = 0;
-      if (lifted(o.x, o.y + o.h / 2)) fy -= o.m * (G * g + (o.vy > -230 ? 500 : -200)); // rising bubbles or hot air
+      let fx = 0, fy = o.m * G * g * o.float, tq = this.quirks();
+      if (this.state !== 'play') return;
+      if (lifted(o.x, o.y + o.h / 2)) fy -= o.m * (G * g * o.float + (o.vy > -230 ? 500 : -200)); // rising bubbles or hot air
       const breeze = (x) => { let a = 0; for (const z of this.winds) if (x > z.x && x < z.x + z.w) a += z.force * (0.65 + 0.35 * Math.sin(this.t * 1.4)); return a; };
-      fx += breeze(o.x) * o.m;
+      fx += breeze(o.x) * o.m * o.sail;
       for (const p of this.players) {
         const inp = p.bot || this.auto ? this.think(p) : p.in;
         if (inp.g && !p.gWas) this.toggleGrip(p);
         p.gWas = inp.g; p.tired = Math.max(0, (p.tired || 0) - DT);
 
         const push = ((inp.r ? 1 : 0) - (inp.l ? 1 : 0)) * (inp.s || 1), belt = p.ground ? p.carry || 0 : 0;
-        const want = push * RUN * this.run * (p.slow && p.ground ? 0.55 : 1) + belt, rel = p.vx - belt;
+        p.blown = breeze(p.x) * (p.ground ? 0.1 : 0.12) * (p.ground && p.ice ? 1.4 : 1); // wind: you drift back when standing and walk slower into it
+        const want = push * RUN * this.run * (p.slow && p.ground ? 0.55 : 1) + belt + p.blown, rel = p.vx - belt;
         // Standing still while holding on, you get pulled along instead of digging your heels in.
         const towed = !push && p.grip >= 0 && this.players.some((q) => q !== p && q.pushing);
         const rate = !p.ground ? (push ? AIR : 600) : towed ? DRAGGED : !push ? STOP : rel * push < 0 ? TURN : START;
@@ -224,7 +248,7 @@
         const acc = rate * (p.ground && p.ice && !towed ? 0.28 : 1) * DT;
         p.vx += Math.max(-acc, Math.min(acc, want - p.vx));
         if (inp.r !== inp.l) p.face = inp.r ? 1 : -1;
-        p.walk += Math.abs(p.vx - (p.carry || 0)) * DT;
+        p.walk += (Math.abs(p.vx - (p.carry || 0) - p.blown) > 20 ? Math.abs(p.vx - (p.carry || 0) - p.blown) : 0) * DT;
 
         p.early = inp.j && !p.jWas ? EARLY : (p.early || 0) - DT;
         p.coyote = p.ground ? COYOTE : (p.coyote || 0) - DT;
@@ -237,8 +261,8 @@
 
         // Let go early for a short hop. Hangs a moment at the top, then drops fast.
         if (p.vy >= 0 || p.ground) p.rising = false;
-        const fall = p.ground || p.hang > 0.15 ? G : Math.abs(p.vy) < 90 && inp.j ? TOP_G : p.vy > 0 ? FALL_G : p.rising && !inp.j ? CUT_G : RISE_G;
-        if (!p.ground) p.vx += breeze(p.x) * 0.6 * DT;
+        const fall = (this.obj.quirk === 'float' && p.grip >= 0 && !p.ground ? 0.8 : 1) * (p.ground || p.hang > 0.15 ? G : Math.abs(p.vy) < 90 && inp.j ? TOP_G : p.vy > 0 ? FALL_G : p.rising && !inp.j ? CUT_G : RISE_G);
+        if (!p.ground) p.vx += breeze(p.x) * 0.6 * DT; // in the air it carries you further
         const up = lifted(p.x, p.y);
         if (up) p.vy += (p.vy > -230 ? -500 : 200) * DT; else p.vy = Math.min(MAX_FALL * Math.sqrt(g), p.vy + fall * g * DT);
         if (this.drag && !p.ground) p.vy *= 1 - this.drag * DT;

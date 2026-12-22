@@ -1,5 +1,6 @@
 // Computer players run every level with every crew and cargo.
 //   npm test           all levels, several at once
+//   CARGO=cow,tank npm test   only these things to carry
 //   node test.js 3     one level (add any second word for details)
 const { Game, CARGO } = require('./sim.js'), { LIST } = require('./levels.js');
 const LIMIT = 150; // game seconds
@@ -18,7 +19,7 @@ function run(level, cargo, n, talk) {
 }
 if (process.argv[2] !== undefined) {
   const L = +process.argv[2], bad = []; let ok = 0, all = 0, t = 0, d = 0;
-  for (const c of Object.keys(CARGO)) for (const n of ['solo', 2, 3, 4]) { const r = run(L, c, n, process.argv[3]); all++; if (r.ok) { ok++; t += r.time; d += r.took; } else bad.push(`${c}/${n}@${r.x}`); }
+  for (const c of process.env.CARGO ? process.env.CARGO.split(',') : Object.keys(CARGO)) for (const n of ['solo', 2, 3, 4]) { const r = run(L, c, n, process.argv[3]); all++; if (r.ok) { ok++; t += r.time; d += r.took; } else bad.push(`${c}/${n}@${r.x}`); }
   console.log(`${String(L + 1).padStart(2)} ${LIST[L].name.padEnd(18)} ${ok}/${all} delivered, avg ${ok ? t / ok | 0 : '-'}s, damage ${ok ? d / ok | 0 : '-'} ${bad.join(' ')}`);
 } else {
   const { spawn } = require('child_process'), left = LIST.map((_, i) => i), out = [];

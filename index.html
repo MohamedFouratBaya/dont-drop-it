@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Don't drop it</title>
-<meta name="claude:search" content="A co-op physics platform game played in the browser, alone with a computer partner or online with up to four people in a room joined by a four-letter code. Movers carry a piano, a sleeping bear or a wedding cake to a truck across forty levels in six worlds: a city, hell, space, the deep sea, candy land and a nightmare, all using WASD and space, and earn up to three stars on each. It ends with a blame report. Bright turquoise sky, plum buildings and yellow lettering. Also known as a carrying game or party game.">
+<meta name="claude:search" content="A co-op physics platform game played in the browser, alone with a computer partner or online with up to four people in a room joined by a four-letter code. Movers with outfits, hats and accessories you choose carry one of nine awkward things, such as a piano, a sleeping bear, a fish tank or a nervous cow, to a truck across forty levels in six worlds: a city, hell, space, the deep sea, candy land and a nightmare, all using WASD and space, and earn up to three stars on each. It ends with a blame report. Bright turquoise sky, plum buildings and yellow lettering. Also known as a carrying game or party game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@500;700&display=swap">
 <style>
@@ -39,7 +39,17 @@ p{margin:0}
 .lab{font-weight:700;margin-bottom:6px;display:block}
 .cargo button{display:grid;justify-items:center;gap:2px;padding:8px 4px;font-size:14px}
 .cargo canvas{width:100%;max-width:110px;height:auto}
-.cargo small{font-weight:500;font-size:13px}
+.cargo small{font-weight:500;font-size:12px}
+.cargo.row{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+.cargo button{font-size:13px;line-height:1.15;gap:1px;padding:3px 2px 6px}.cargo canvas{max-width:62px}
+#setup .act,#lobby .act,#wear .act{position:sticky;bottom:-20px;background:var(--plum);padding:12px 0;margin-bottom:-12px;z-index:1}
+.me{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center}.me>div{display:grid;gap:12px}
+#me{width:100%;border-radius:14px;background:linear-gradient(#1fa3b5,#c9f0dc)}
+.dots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.dots button{min-height:0;aspect-ratio:1;padding:0;border-radius:50%}.dots button[aria-pressed=true]{outline:3px solid var(--sun);outline-offset:2px}
+#oPart button{padding:8px 4px}
+#items{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}#items button{padding:2px;min-height:0;aspect-ratio:1;display:grid;place-items:center;overflow:hidden;background:#9fd0d8}#items button[aria-pressed=true]{background:var(--sun)}#items canvas{width:100%;height:100%}
+#seats canvas{width:40px;height:44px;flex:none;margin:-6px 0}
 .worlds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
 .worlds button{color:#fff;text-shadow:0 1px 3px #000a,0 0 2px #000a;min-height:44px;padding:6px 2px;font-size:14px}
 .worlds button[aria-pressed=true]{outline:3px solid var(--sun);outline-offset:1px}
@@ -88,6 +98,7 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
   <nav>
     <button class="go" id="bSolo">Play solo</button>
     <button id="bOnline">Play online</button>
+    <button id="bWear">Customize character</button>
     <div class="two"><button id="bHelp">How to play</button><button id="bSettings">Settings</button></div>
   </nav>
 </div></div>
@@ -116,7 +127,18 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
   <div><div class="worlds" role="group" aria-label="World"></div><span class="lab lname"></span><div class="levels" role="group" aria-label="Level"></div></div>
   <div><span class="lab">Cargo</span><div class="row cargo" role="group" aria-label="Cargo"></div></div>
   <p id="lText" role="status"></p>
-  <div class="act"><button class="go" id="bStart">Start carrying</button><button id="bCopy">Copy code</button><button id="bLeave">Leave</button></div>
+  <div class="act"><button class="go" id="bStart">Start carrying</button><button id="bCopy">Copy code</button><button id="bWear2">Change outfit</button><button id="bLeave">Leave</button></div>
+</div></div>
+
+<div id="wear" class="sheet" hidden><div class="panel">
+  <h2>Your character</h2>
+  <div class="me"><canvas id="me" width="360" height="380" role="img" aria-label="Your character"></canvas><div>
+    <div><span class="lab" id="lCol"></span><div class="dots" id="oCol" role="group" aria-label="Colour"></div></div>
+    <div><span class="lab">Skin</span><div class="dots" id="oSkin" role="group" aria-label="Skin"></div></div>
+  </div></div>
+  <div><div class="row" id="oPart" role="group" aria-label="Part"></div></div>
+  <div><span class="lab" id="lItem"></span><div id="items" role="group" aria-label="Items"></div></div>
+  <div class="act"><button class="go back">Done</button><button id="bRandom">Surprise me</button></div>
 </div></div>
 
 <div id="help" class="sheet" hidden><div class="panel">
@@ -131,6 +153,8 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
   </div>
   <p>Hanging in a gap? Tap jump to kick yourself up while a partner has their feet on the ground. You can't hang for long.</p>
   <p>Finish with 80% intact for three stars, or 45% for two. Pick up a roll of tape to repair 15%.</p>
+  <p>Cargo misbehaves: the fish tank leaks when it tips, the washing machine shakes, the dino balloon catches the wind, fireworks go off when knocked, and the cow kicks.</p>
+  <p>Wind pushes you as well. Keep walking into it or you'll slide back.</p>
   <p>Every world has its own dangers. Fire and lasers warn you before they switch on, purple portals take the whole team, and see-through platforms come and go.</p>
   <p>With a controller: stick to move, A to jump, B or X to grab.</p>
   <div class="act"><button class="back">Back</button></div>
@@ -170,32 +194,38 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
 <script src="levels.js"></script>
 <script src="sim.js"></script>
 <script src="worlds.js"></script>
+<script src="looks.js"></script>
 <script src="net.js"></script>
 <script src="audio.js"></script>
 <script>
 {
 const $ = (id) => document.getElementById(id);
 const { Game, CARGO, DT, PW, PH, HANG_LIMIT } = Sim;
-const COL = ['#e8402c', '#2d5fe0', '#ffd21f', '#f58ac0'], DARK = ['#b32718', '#1e43a8', '#d9a400', '#cc5c97'], WHO = ['Red', 'Blue', 'Yellow', 'Pink'];
+const COL = ['#e8402c', '#2d5fe0', '#ffd21f', '#f58ac0'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage off */ } } };
-const opt = { music: 60, fx: 80, shake: !calm, time: true, names: true, name: '' };
+const opt = { music: 60, fx: 80, shake: !calm, time: true, names: true, name: '', look: [] };
 try { const o = JSON.parse(store.get('ddi-settings')) || {}; for (const k in opt) if (typeof o[k] === typeof opt[k]) opt[k] = o[k]; } catch { /* keep defaults */ }
 const LV = Levels.LIST; let stars = {}; // level name -> best stars
 try { stars = JSON.parse(store.get('ddi-stars')) || {}; } catch { /* none yet */ }
 const keep = () => store.set('ddi-settings', JSON.stringify(opt));
 
-const MENUS = ['home', 'setup', 'online', 'lobby', 'help', 'settings'], SCREENS = [...MENUS, 'pause', 'end'];
+const MENUS = ['home', 'setup', 'online', 'lobby', 'help', 'settings', 'wear'], SCREENS = [...MENUS, 'pause', 'end'];
 let mode = 'home', cargo = 'piano', level = Math.max(0, LV.findIndex((l) => !stars[l.name])), game, acc = 0, last = 0, endTimer = 0, shake = 0, was = 'play', net = null;
 let bits = [], notes = [];
 const inMenu = () => !net?.run && (MENUS.includes(mode) && !backTo);
 let backTo = ''; // set when settings was opened from the pause screen
-const nameOf = (i) => net?.seats[i]?.name || WHO[i];
+// Who wears what: you, your friends online, or a ready-made look for bots and the menu.
+const EXTRAS = [[0, 0, 0, 0, 0, 0], [1, 2, 3, 0, 2, 0], [2, 3, 8, 4, 0, 0], [3, 1, 14, 0, 7, 0]];
+const lookOf = (i) => (net?.run ? net.seats[i]?.look : i === 0 ? myLook() : null) || Style.unpack(EXTRAS[i] || [i]);
+const myLook = () => Style.unpack(opt.look, net && !net.host ? Math.max(0, net.slot) : 0);
+const colOf = (i) => Style.COLORS[lookOf(i).color][1];
+const nameOf = (i) => (net?.run && net.seats[i]?.name) || (i === 0 && !net && opt.name && opt.name !== 'Mover' ? opt.name : Style.COLORS[lookOf(i).color][0]);
 const cam = { x: 0, y: 0 };
 
 // ---------- effects ----------
-const WORDS = { piano: ['CLANG', 'PLONK', 'BONG', 'TWANG'], bear: ['GRRF', 'MRRH', 'ZZ-WHAT', 'OOF'], cake: ['SPLAT', 'SQUISH', 'FLOP', 'PLAP'] };
-const CHIPS = { piano: ['#2b1a22', '#fff', '#8c4a2c'], bear: ['#7a4a2a', '#a86d42', '#d9a878'], cake: ['#fff', '#ffc2d8', '#e8402c'] };
+const WORDS = { piano: ['CLANG', 'PLONK', 'BONG', 'TWANG'], bear: ['GRRF', 'MRRH', 'ZZ-WHAT', 'OOF'], cake: ['SPLAT', 'SQUISH', 'FLOP', 'PLAP'], tank: ['SPLOSH', 'CLINK', 'GLUG', 'CRACK'], washer: ['CLUNK', 'BONK', 'RATTLE', 'DONK'], balloon: ['SQUEAK', 'BOING', 'PFFT', 'FWOMP'], fireworks: ['BANG', 'FIZZ', 'POP', 'WHEEE'], statue: ['DONG', 'GONG', 'CLONK', 'THUD'], cow: ['MOO', 'MRRR', 'HUFF', 'MOOOO'] };
+const CHIPS = { piano: ['#2b1a22', '#fff', '#8c4a2c'], bear: ['#7a4a2a', '#a86d42', '#d9a878'], cake: ['#fff', '#ffc2d8', '#e8402c'], tank: ['#59c8ff', '#d8fbff', '#ff8a1f'], washer: ['#eef2f5', '#8d99a8', '#ff6fae'], balloon: ['#4fc46a', '#b8f0a8', '#ff8a1f'], fireworks: ['#e8402c', '#ffd21f', '#59c8ff', '#fff'], statue: ['#ffc93a', '#fff0a8', '#d99a12'], cow: ['#fff', '#2b2230', '#ffb3c4'] };
 const pick = (a) => a[Math.random() * a.length | 0];
 function burst(x, y, n, cols, speed = 260) {
   if (calm) n = Math.ceil(n / 4);
@@ -205,9 +235,9 @@ const say = (text, x, y, c = '#fff', size = 34) => notes.push({ text, x, y, c, s
 
 // Body motion: stretch on jumps, squash on landings, lean into runs. Looks only, no effect on physics.
 function pose(p, dt) {
-  const b = (p.pose ??= { sq: 0, v: 0, lean: 0, up: 0, dust: 0 }), n = calm ? 0 : 1, vx = p.vx - (p.carry || 0);
+  const b = (p.pose ??= { sq: 0, v: 0, lean: 0, up: 0, dust: 0 }), n = calm ? 0 : 1, blown = p.blown || 0, vx = p.vx - (p.carry || 0) - blown;
   b.v += (-b.sq * 420 - b.v * 22) * dt; b.sq += b.v * dt;
-  b.lean += (Math.max(-0.3, Math.min(0.3, vx / 1100)) * n - b.lean) * (1 - Math.exp(-14 * dt));
+  b.lean += (Math.max(-0.3, Math.min(0.3, vx / 1100 - blown / 420)) * n - b.lean) * (1 - Math.exp(-14 * dt));
   if (p.stepped) { b.up += p.stepped; p.stepped = 0; }
   b.up *= Math.exp(-18 * dt);
   if (p.ground && Math.abs(vx) > 220 && (b.dust -= dt) < 0 && n) { b.dust = 0.11; bits.push({ x: p.x - p.face * 10, y: p.y - 3, vx: -p.face * 50, vy: -90, r: 4, c: '#ffffffaa', a: 0, life: 0.3 }); }
@@ -221,30 +251,34 @@ function handle(e) {
   if (e.type === 'skid') { snd('skid'); burst(e.x, e.y, 4, ['#ffffffaa'], 90); }
   if (e.type === 'hit' || e.type === 'ball') { if (loud) Snd.hit(e.v); if (e.type === 'ball') snd('ball'); burst(e.x, e.y, 5 + e.v, CHIPS[c]); say(pick(WORDS[c]) + '!', e.x, e.y - 50, '#fff', 26 + e.v); shake = Math.min(16, 4 + e.v / 2); }
   if (e.type === 'grab' || e.type === 'letgo') snd(e.type);
-  if (e.type === 'slip') { snd('slip', e.who); say(nameOf(e.who) + ' slipped!', e.x, e.y - 30, COL[e.who]); }
-  if (e.type === 'fall') { snd('fall', e.who); say('Bye, ' + nameOf(e.who) + '!', e.x, game.brink - 140, COL[e.who]); }
+  if (e.type === 'slip') { snd('slip', e.who); say(nameOf(e.who) + ' slipped!', e.x, e.y - 30, colOf(e.who)); }
+  if (e.type === 'fall') { snd('fall', e.who); say('Bye, ' + nameOf(e.who) + '!', e.x, game.brink - 140, colOf(e.who)); }
   if (e.type === 'pit') { snd('pit'); shake = 10; }
   if (e.type === 'burn' || e.type === 'boom' || e.type === 'boo') {
     snd(e.type === 'burn' && game.world === 'space' ? 'zap' : e.type); if (loud) Snd.hit(e.v * 0.6); shake = Math.min(16, 5 + e.v / 2);
     burst(e.x, e.y, e.type === 'boom' ? 30 : 9, e.type === 'boo' ? ['#f2f5ff', '#c9b8ff'] : game.world === 'space' ? ['#ff4a5e', '#fff'] : ['#ff7a18', '#ffd35a', '#fff'], e.type === 'boom' ? 460 : 220);
     say({ burn: game.world === 'space' ? 'ZAP!' : 'HOT!', boom: 'BOOM!', boo: 'BOO!' }[e.type], e.x, e.y - 60, e.type === 'boo' ? '#c9b8ff' : '#ffd35a', 34);
   }
-  if (e.type === 'hop') { bump(e.who, 8); snd('kick', e.who); say('Ow!', e.x, e.y - 70, COL[e.who], 24); }
+  if (e.type === 'moo') { snd('moo'); say('MOO!', e.x, e.y - 80, '#fff', 30); }
+  if (e.type === 'bang') { burst(e.x, e.y - 40, 42, ['#e8402c', '#ffd21f', '#59c8ff', '#8ff0a8', '#fff'], 560); shake = 14; }
+  if (e.type === 'hop') { bump(e.who, 8); snd('kick', e.who); say('Ow!', e.x, e.y - 70, colOf(e.who), 24); }
   if (e.type === 'tape') { snd('tape'); burst(e.x, e.y, 16, ['#fff', '#b9c2cc', '#ffe27a'], 240); say('+15%', e.x, e.y - 40, '#8ff0a8', 34); }
   if (e.type === 'portal') { snd('warp'); burst(e.x, e.y, 34, ['#8a5bff', '#e0c9ff', '#ff9b3d'], 420); camera(true); }
   if (e.type === 'boing') { bump(e.who, 9); snd('boing', e.who); }
   if (e.type === 'crack') { snd('crack'); burst(e.x, e.y + 14, 8, ['#c9b7a4', '#8f7c6d'], 120); }
   if (e.type === 'check') { snd('check'); say('Flag reached', e.x, 380, '#ffd21f', 28); }
   if (e.type === 'smash') { snd('smash'); burst(e.x, e.y, 70, CHIPS[c], 520); shake = 24; }
-  if (e.type === 'win') { snd('win'); burst(e.x, e.y - 60, 60, COL, 480); }
+  if (e.type === 'win') { snd('win'); burst(e.x, e.y - 60, 60, game.players.map((p) => colOf(p.i)), 480); }
 }
 // sounds that depend on what's going on rather than on one event
-let creakAt = 0, snoreAt = 0, gustAt = 0; const swing = [];
+let creakAt = 0, snoreAt = 0, gustAt = 0, quirkAt = 0; const swing = [];
 function ambience(t) {
   for (const p of game.players) if (p.ground) { const n = Math.floor(p.walk / 34); if (n !== p.stepN) { if (p.stepN !== undefined) Snd.sfx.step(p.i); p.stepN = n; } }
   const o = game.obj;
   if (t > creakAt && Math.abs(Math.sin(o.a)) > 0.35 && game.players.some((p) => p.grip >= 0)) { Snd.sfx.creak(); creakAt = t + 0.5 + Math.random() * 0.5; }
   if (t > gustAt && game.winds.some((z) => o.x > z.x - 200 && o.x < z.x + z.w + 200)) { Snd.sfx.gust(); gustAt = t + 1.5; }
+  if (t > quirkAt && game.cargo === 'washer' && Math.sin(game.t * 0.9) > 0.15) { Snd.sfx.rumble(Math.sin(game.t * 0.9)); quirkAt = t + 0.42; }
+  if (t > quirkAt && game.cargo === 'tank' && Math.abs(Math.sin(o.a)) > 0.45) { Snd.sfx.slosh(); quirkAt = t + 0.45; burst(o.x + Math.sign(Math.sin(o.a)) * o.w * 0.4, o.y, 7, ['#59c8ff', '#d8fbff'], 130); }
   if (game.cargo === 'bear' && game.health > 35 && t > snoreAt) { Snd.sfx.snore(); snoreAt = t + 2.8; }
   game.balls.forEach((b, i) => { const s = Math.sign(b.x - b.px); if (s !== swing[i]) { const near = 1 - Math.abs(o.x - b.px) / 900; if (swing[i] && near > 0) Snd.sfx.whoosh(0.22 * near); swing[i] = s; } });
   for (const z of game.zones) { const on = game.hot(z); if (on && z.was === false) { const near = 1 - Math.abs(o.x - z.x) / 900; if (near > 0) Snd.sfx[z.type === 'laser' ? 'hum' : 'flame'](near); } z.was = on; }
@@ -273,6 +307,7 @@ const LOOKS = {
   night: { sky: ['#12184a', '#6a4690'], sun: '#f6f0cf', far: ['#403f82', '#2b2a64'], wall: '#241a44', shade: '#171030', cap: '#4a3a7c', lip: '#a99be0', lit: '#ffd21f', cloud: 0.14 },
 };
 let look_ = LOOKS.day;
+const Style = Looks.make({ ctx: () => g, box, disc, line, rnd, calm });
 const World = Worlds.make({ ctx: () => g, box, disc, line, rnd, calm, view: () => ({ cam, VW, VH }) });
 function sky(t) {
   look_ = LOOKS[game.look] || World.LOOKS[game.look] || LOOKS.day;
@@ -321,7 +356,7 @@ function solid(s, t) {
   if (s.kind === 'sign') {
     box('#36213f', x + 24, y - 400, 10, 400); box('#36213f', x + w - 34, y - 400, 10, 400);
     box('#ffd21f', x, y, w, h, 6); box('#36213f', x + 6, y + 6, w - 12, h - 12, 4);
-    g.fillStyle = '#ffd21f'; g.font = '30px "Bowlby One",Impact'; g.textAlign = 'center'; g.fillText('Mind your piano', x + w / 2, y + 41, w - 30);
+    g.fillStyle = '#ffd21f'; g.font = '30px "Bowlby One",Impact'; g.textAlign = 'center'; g.fillText('Mind your ' + CARGO[game.cargo].name.split(' ').at(-1).toLowerCase(), x + w / 2, y + 41, w - 30);
   }
   if (s.kind === 'lift' || s.kind === 'hoist') {
     line('#36213f', 3, [x + 14, y - 1200], [x + 14, y]); line('#36213f', 3, [x + w - 14, y - 1200], [x + w - 14, y]);
@@ -333,7 +368,8 @@ function solid(s, t) {
     const o = (t * s.push % 30 + 30) % 30; for (let i = -1; i < w / 30 + 1; i++) line('#ffd21f', 3, [x + i * 30 + o + 6, y + 3], [x + i * 30 + o, y + 7], [x + i * 30 + o + 6, y + 11]); g.restore();
   }
 }
-function drawCargo(c, w, h, health, t) { // centred on 0,0; c is the drawing's cargo type
+function drawCargo(c, w, h, health, t, tilt = 0) { // centred on 0,0; c is the drawing's cargo type
+  if (Style.cargo[c]) { Style.cargo[c](w, h, health, t, tilt); if (c === 'balloon' || c === 'tank') return; for (let i = 0; i < Math.floor((100 - health) / 14); i++) { const x = (rnd(i + 2) - 0.5) * w * 0.7, y = (rnd(i + 30) - 0.5) * h * 0.5; if (c === 'cow') { g.save(); g.translate(x, y); g.rotate(0.5); box('#ffd9b8', -11, -4, 22, 8, 4); g.restore(); } else line('#36213f99', 3, [x, y], [x + 8, y + 9], [x + 2, y + 16], [x + 11, y + 25]); } return; }
   if (c === 'piano') {
     box('#6b2f22', -w / 2, -h / 2, w, h, 5); box('#8f4531', -w / 2, -h / 2, w, 12, 4); box('#4b1e17', w / 2 - 12, -h / 2 + 12, 12, h - 12);
     box('#7d3a29', -w / 2 + 12, -h / 2 + 18, w - 32, h * 0.26, 3);
@@ -362,20 +398,23 @@ function drawCargo(c, w, h, health, t) { // centred on 0,0; c is the drawing's c
     for (let i = 0; i < n; i++) { const x = (rnd(i + 2) - 0.5) * w * 0.8, y = (rnd(i + 30) - 0.5) * h * 0.6; if (c === 'piano') line('#210d0a', 3, [x, y], [x + 9, y + 11], [x + 2, y + 18], [x + 13, y + 29]); else { g.save(); g.translate(x, y); g.rotate(0.5); box('#ffe3c2', -11, -4, 22, 8, 4); g.restore(); } }
   }
 }
-function drawPlayer(p, t) {
-  const c = COL[p.i], d = DARK[p.i], panic = p.hang > 0.3, sw = p.ground ? Math.sin(p.walk / 11) * (Math.abs(p.vx - (p.carry || 0)) > 25 ? 9 : 0) : 8;
+function drawPlayer(p, t, l = lookOf(p.i)) {
+  const skin = Style.SKINS[l.skin], move = Math.min(1, Math.abs(p.vx) / 310), panic = p.hang > 0.3, sw = p.ground ? Math.sin(p.walk / 11) * (Math.abs(p.vx - (p.carry || 0) - (p.blown || 0)) > 25 ? 9 : 0) : 8;
   const bob = p.ground ? Math.abs(sw) * 0.25 : 0, kick = panic ? Math.sin(t * 22) * 9 : 0;
   const b = p.pose || { sq: 0, lean: 0, up: 0 }, held = p.grip >= 0, sy = 1 + b.sq * (held ? 0.6 : 1), sx = 1 - b.sq * 0.6;
   g.save(); g.translate(p.x, p.y + b.up); g.rotate(b.lean * (held ? 0.5 : 1)); g.scale(sx, sy);
+  const mirror = (fn) => { g.save(); g.scale(p.face, 1); g.translate(0, -bob); fn(); g.restore(); };
+  mirror(() => Style.back(l, t, move));
   line('#36213f', 9, [-5, -15], [-5 - sw + kick, -4]); line('#36213f', 9, [5, -15], [5 + sw + kick, -4]);
   let hx = p.face * 13, hy = -16;
-  if (p.grip >= 0) { const a = game.anchor(p.grip); hx = game.obj.x + a.rx - p.x; hy = game.obj.y + a.ry - p.y - b.up; const l = -b.lean * 0.5, qx = hx * Math.cos(l) - hy * Math.sin(l); hy = (hx * Math.sin(l) + hy * Math.cos(l)) / sy; hx = qx / sx; } else if (!p.ground) { hx = p.face * 16; hy = -46; }
-  line('#f2b48c', 7, [-9, -26 - bob], [hx - 15, hy]); 
-  box(c, -14, -36 - bob, 28, 25, 8); g.save(); g.beginPath(); g.roundRect(-14, -36 - bob, 28, 25, 8); g.clip(); box(d, 6, -36, 9, 26); g.restore();
-  disc('#f2b48c', 0, -41 - bob, 12); box(c, -13, -55 - bob, 26, 11, 6); box(d, p.face > 0 ? 3 : -19, -48 - bob, 16, 5, 2);
+  if (p.grip >= 0) { const a = game.anchor(p.grip); hx = game.obj.x + a.rx - p.x; hy = game.obj.y + a.ry - p.y - b.up; const l = -b.lean * 0.5, qx = hx * Math.cos(l) - hy * Math.sin(l); hy = (hx * Math.sin(l) + hy * Math.cos(l)) / sy; hx = qx / sx; } else if (p.rest) { hx = 0; hy = -15; } else if (!p.ground) { hx = p.face * 16; hy = -46; }
+  line(skin, 7, [-9, -26 - bob], [hx - 15, hy]); 
+  mirror(() => Style.body(l));
+  disc(skin, 0, -41 - bob, 12);
   const ex = p.face * 4; for (const o of [-3.5, 3.5]) { disc('#fff', ex + o, -40 - bob, panic ? 4.4 : 3); disc('#2b1a22', ex + o + p.face, -40 - bob, 1.8); }
+  mirror(() => { Style.face(l); if (held) { g.translate(0, -46); g.scale(1, 0.72); g.translate(0, 46); } Style.hat(l, t); }); // tall hats squash under the cargo
   if (panic) { box('#2b1a22', ex - 3, -35, 6, 5, 3); for (const s of [-1, 1]) disc('#d8fbff', s * 18, -50 + (t * 40 + s * 8) % 18, 3); }
-  line('#f2b48c', 7, [9, -26 - bob], [hx + 15, hy]);
+  line(skin, 7, [9, -26 - bob], [hx + 15, hy]);
   g.restore();
   if (p.hang > 0.3) { const k = 1 - p.hang / HANG_LIMIT; box('#36213f', p.x - 22, p.y + 8, 44, 9, 4); box(k > 0.4 ? '#fff' : '#e8402c', p.x - 20, p.y + 10, 40 * Math.max(0, k), 5, 2); }
 }
@@ -401,7 +440,7 @@ function draw(t) {
   World.zones(game, t);
   const o = game.obj;
   if (game.state !== 'smashed') {
-    g.save(); g.translate(o.x, o.y); g.rotate(o.a); drawCargo(game.cargo, o.w, o.h, game.health, t); g.restore();
+    g.save(); g.translate(o.x, o.y); g.rotate(o.a); drawCargo(game.cargo, o.w, o.h, game.health, game.cargo === 'cow' ? game.t : t, Math.atan2(Math.sin(o.a), Math.cos(o.a))); g.restore();
     if (game.cargo === 'bear' && game.health > 35) for (let i = 0; i < 3; i++) { const k = (t * 0.5 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#fff'; g.font = `${14 + k * 16}px "Bowlby One",Impact`; g.fillText('z', o.x + o.w / 2 - 20 + k * 30, o.y - 40 - k * 60); g.globalAlpha = 1; }
   }
   for (const p of game.players) drawPlayer(p, t);
@@ -467,7 +506,7 @@ async function connect(code, host) {
     const link = await Net.open(code);
     if (mode !== 'online') { link.leave(); return; }
     net = { link, code, host, me: '', hostId: '', seats: [], slot: 0, run: 0, sent: 0, n: 0, hist: [], jumps: 0, grabs: 0, resets: 0, prev: EMPTY(), seen: null, off: null, since: performance.now() };
-    if (host) { net.seats = [{ id: 'host', name: opt.name }]; link.set({ h: 1, name: opt.name }); } else link.set({ name: opt.name });
+    if (host) { net.seats = [{ id: 'host', name: opt.name, look: myLook() }]; link.set({ h: 1, name: opt.name }); } else link.set({ name: opt.name, look: opt.look });
     link.on(peersChanged, () => dropped('The connection to the room was lost.'));
     say.textContent = '';
     if (host) { show('lobby'); lobby(); } else { say.textContent = 'Looking for the host'; peersChanged(); setTimeout(() => { if (net?.link === link && !net.hostId) dropped('No game found with the code ' + code + '. Check it with your friend.'); }, 7000); }
@@ -495,6 +534,10 @@ function peersChanged() {
       net.seats[i] = { id: p.id, name: clean(p.card.name) || 'Mover', n: -1, k: 0, jumps: 0, grabs: 0, resets: 0, jp: 0, gp: 0 }; changed = true; Snd.sfx.join();
       if (net.run && game.players[i]) game.players[i].bot = false;
     }
+    for (const p of all) { // someone changed clothes
+      const i = net.seats.findIndex((s) => s?.id === p.id); if (i < 1) continue;
+      const look = Style.unpack(p.card.look, i); if (JSON.stringify(look) !== JSON.stringify(net.seats[i].look)) { net.seats[i].look = look; changed = true; }
+    }
     if (changed) { net.sent = 0; if (mode === 'lobby') lobby(); }
     return;
   }
@@ -504,12 +547,12 @@ function peersChanged() {
 }
 function fromHost(c) {
   if (!Array.isArray(c.seats)) return;
-  const seats = c.seats.slice(0, 4).map((s) => (Array.isArray(s) ? { id: s[0], name: clean(s[1]) } : null)), key = JSON.stringify([seats, c.cargo, c.phase, c.level]);
+  const seats = c.seats.slice(0, 4).map((s) => (Array.isArray(s) ? { id: s[0], name: clean(s[1]), look: Style.unpack(s[2]) } : null)), key = JSON.stringify([seats, c.cargo, c.phase, c.level]);
   if (key !== net.key) {
     net.key = key; net.seats = seats; net.slot = seats.findIndex((s) => s?.id === net.me);
     if (Object.hasOwn(CARGO, c.cargo)) cargo = c.cargo;
     if (Number.isInteger(c.level) && LV[c.level] && c.level !== level) { level = c.level; if (mode === 'lobby') demo(); }
-    if (c.phase === 'lobby' && (mode !== 'lobby' || net.run)) { net.run = 0; backTo = ''; demo(); show('lobby'); }
+    if (c.phase === 'lobby' && ((mode !== 'lobby' && mode !== 'wear') || net.run)) { net.run = 0; backTo = ''; demo(); show('lobby'); }
     if (mode === 'lobby') lobby();
   }
   if (c.phase === 'play' && Number.isInteger(c.run) && c.run > 0 && Array.isArray(c.snap)) {
@@ -536,7 +579,7 @@ function hostRead() { // everyone else's keys
 }
 function hostSend(now) {
   if (now - net.sent < 33) return; net.sent = now;
-  net.link.set({ h: 1, phase: net.run ? 'play' : 'lobby', run: net.run, cargo, level, seats: net.seats.map((s) => s && [s.id, s.name]),
+  net.link.set({ h: 1, phase: net.run ? 'play' : 'lobby', run: net.run, cargo, level, seats: net.seats.map((s) => s && [s.id, s.name, Style.pack(s.look)]),
     ...(net.run ? { snap: game.save(), ack: net.seats.map((s) => (s && s.n >= 0 ? s.n + s.k : 0)) } : {}) });
 }
 function clientSend(now, i) {
@@ -597,12 +640,33 @@ function finish() {
   const sum = game.players.reduce((a, p) => a + p.blame, 0) || 1;
   $('blame').replaceChildren(...[...game.players].sort((a, b) => b.blame - a.blame).map((p) => {
     const k = Math.round(p.blame / sum * 100), d = document.createElement('div'), n = document.createElement('span'), b = document.createElement('b'), v = document.createElement('span');
-    n.textContent = p.bot ? WHO[p.i] + ' (bot)' : nameOf(p.i); b.style.cssText = `background:${COL[p.i]};width:${Math.max(2, k)}%`; v.textContent = k + '%'; d.append(n, b, v); return d;
+    n.textContent = p.bot ? Style.COLORS[lookOf(p.i).color][0] + ' (bot)' : nameOf(p.i); b.style.cssText = `background:${colOf(p.i)};width:${Math.max(2, k)}%`; v.textContent = k + '%'; d.append(n, b, v); return d;
   }));
   const guest = net && !net.host; $('bAgain').hidden = guest; $('eWait').hidden = !guest; $('bMenu').textContent = guest ? 'Leave' : net ? 'Back to room' : 'Change level';
   const more = won && level < LV.length - 1; $('bAgain').textContent = more ? 'Next level' : won ? 'Go again' : 'Try again'; $('bAgain').dataset.next = more ? 1 : ''; $('bRetry').hidden = guest || !more; show('end'); if (!guest) $('bAgain').focus();
 }
-const HARD = { piano: 'Heavy', bear: 'Bouncy', cake: 'Very fragile' };
+const HARD = { piano: 'Heavy', bear: 'Bouncy', cake: 'Very fragile', tank: 'Leaks when tipped', washer: 'Shakes', balloon: 'Catches the wind', fireworks: 'Explosive', statue: 'Very heavy', cow: 'Kicks' };
+// ---------- character ----------
+let part = 'hat';
+function portrait(canvas, look, zoom, t = 0, focus = 0) { // one mover on its own small canvas
+  const c = canvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+  c.translate(canvas.width / 2 - (focus === 'back' ? -6 * zoom : 0), canvas.height * (focus === 'hat' || focus === 'face' ? 1.42 : focus ? 1.12 : 0.93)); c.scale(zoom, zoom);
+  paint(c, () => drawPlayer({ i: 0, x: 0, y: 0, vx: 0, walk: 0, face: 1, ground: true, hang: 0, grip: -1, rest: true }, t, look));
+}
+function wear() {
+  const look = myLook(), set = (k, v) => { opt.look = Style.pack({ ...look, [k]: v }); worn(); };
+  const group = (box, list, pressed, pick, dress) => { box.replaceChildren(...list.map((label, i) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', i === pressed); b.setAttribute('aria-label', label); b.title = label; dress(b, i); b.addEventListener('click', () => { pick(i); box.children[i]?.focus(); }); return b; })); };
+  $('lCol').textContent = 'Colour: ' + Style.COLORS[look.color][0].toLowerCase();
+  group($('oCol'), Style.COLORS.map((c) => c[0]), look.color, (i) => set('color', i), (b, i) => { b.style.background = Style.COLORS[i][1]; });
+  group($('oSkin'), Style.SKINS.map((c, i) => 'Skin ' + (i + 1)), look.skin, (i) => set('skin', i), (b, i) => { b.style.background = Style.SKINS[i]; });
+  const parts = Object.keys(Style.PARTS); group($('oPart'), ['Hats', 'Face', 'Outfits', 'Back'], parts.indexOf(part), (i) => { part = parts[i]; wear(); }, (b, i) => { b.textContent = ['Hats', 'Face', 'Outfits', 'Back'][i]; });
+  $('lItem').textContent = Style.PARTS[part][look[part]];
+  group($('items'), Style.PARTS[part], look[part], (i) => set(part, i), (b, i) => { const c = document.createElement('canvas'); c.width = c.height = 120; portrait(c, { ...look, hat: part === 'face' ? 1 : look.hat, back: part === 'back' ? look.back : 0, [part]: i }, part === 'face' ? 2.7 : part === 'hat' ? 1.9 : part === 'back' ? 1.5 : 2.5, 0, part); b.append(c); });
+}
+function worn() { // save it and show it to everyone
+  keep(); if (net?.host) { net.seats[0].look = myLook(); net.sent = 0; } else net?.link.set({ look: opt.look }); wear();
+}
+function openWear() { wear(); show('wear'); }
 const place = (i) => LV.slice(0, i + 1).filter((l) => l.world === LV[i].world).length; // its number within its world
 function choose(i) { level = i; if (net) net.sent = 0; demo(); cargoPicker(); }
 function cargoPicker() {
@@ -619,7 +683,7 @@ function cargoPicker() {
   document.querySelectorAll('.cargo').forEach((box) => {
     box.innerHTML = Object.keys(CARGO).map((k) => `<button data-c="${k}" aria-pressed="${cargo === k}" ${guest ? 'disabled' : ''}><canvas width="220" height="150"></canvas>${CARGO[k].name}<small>${HARD[k]}</small></button>`).join('');
     for (const b of box.children) {
-      const k = b.dataset.c, c = b.querySelector('canvas').getContext('2d'); c.translate(110, 82); paint(c, () => drawCargo(k, CARGO[k].w, CARGO[k].h, 100, 0));
+      const k = b.dataset.c, c = b.querySelector('canvas').getContext('2d'); c.translate(110, 80); paint(c, () => drawCargo(k, CARGO[k].w, CARGO[k].h, 100, 1));
       b.addEventListener('click', () => { cargo = k; if (net) net.sent = 0; demo(); cargoPicker(); box.querySelector(`[data-c=${k}]`).focus(); });
     }
   });
@@ -628,7 +692,7 @@ function setup() { cargoPicker(); show('setup'); $('bGo').focus(); }
 function lobby() {
   $('roomCode').textContent = net.code; const count = net.seats.filter(Boolean).length;
   $('seats').replaceChildren(...[0, 1, 2, 3].map((i) => {
-    const s = net.seats[i], d = document.createElement('div'), c = document.createElement('i'); c.style.background = s ? COL[i] : '#ffffff40';
+    const s = net.seats[i], d = document.createElement('div'), c = document.createElement(s?.look ? 'canvas' : 'i'); if (s?.look) { c.width = 80; c.height = 88; portrait(c, s.look, 1.12); } else c.style.background = '#ffffff40';
     d.append(c, s ? s.name + (i ? '' : ' (host)') + (net.host ? (i ? '' : ', you') : s.id === net.me ? ', you' : '') : i === 1 && count < 2 ? 'Open. A bot fills in if you start now' : 'Open'); if (!s) d.className = 'open'; return d;
   }));
   $('bStart').hidden = !net.host; $('lText').textContent = net.host ? 'Send your friends the code. Keep this tab open while you play: your computer runs the game.' : 'Waiting for the host to start.'; cargoPicker();
@@ -645,8 +709,9 @@ document.addEventListener('click', (e) => { const b = e.target.closest('button')
 const on = (id, fn) => $(id).addEventListener('click', fn);
 on('bSolo', setup); on('bGo', start);
 on('bOnline', () => { $('oMsg').textContent = ''; show('online'); $('name').focus(); });
+on('bWear', openWear); on('bWear2', openWear); on('bRandom', () => { opt.look = Style.pack(Style.random()); worn(); });
 on('bHelp', () => { show('help'); }); on('bSettings', () => { show('settings'); $('vMusic').focus(); }); on('bSet2', () => { backTo = 'pause'; show('settings'); $('vMusic').focus(); });
-document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => { if (mode === 'online' && net) leave(); const m = backTo || 'home'; backTo = ''; show(m); }));
+document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => { if (mode === 'wear' && net) { show('lobby'); lobby(); return; } if (mode === 'online' && net) leave(); const m = backTo || 'home'; backTo = ''; show(m); }));
 on('bHost', () => connect(Net.code(), true));
 const join = () => { const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) connect(c, false); else { $('oMsg').className = 'err'; $('oMsg').textContent = 'A room code is four letters.'; } };
 on('bJoin', join); $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
@@ -693,6 +758,7 @@ function update(now) {
 }
 function frame(now) {
   const dt = update(now), menu = inMenu(); drawSmooth(now / 1000, dt);
+  if (mode === 'wear') portrait($('me'), myLook(), 4.1, calm ? 0 : now / 1000);
   if (!menu) { const h = Math.round(game.health); $('fill').style.width = h + '%'; $('fill').style.background = h > 35 ? '#ffd21f' : '#e8402c'; $('pct').textContent = h + '% intact'; $('pct').style.color = h > 60 ? '#36213f' : '#fff'; $('clock').textContent = game.time.toFixed(1); }
   requestAnimationFrame(frame);
 }
