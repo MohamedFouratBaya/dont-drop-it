@@ -1,0 +1,16 @@
+{
+  "name": "dont-drop-it",
+  "version": "0.3.0",
+  "private": true,
+  "main": "serve.js",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
