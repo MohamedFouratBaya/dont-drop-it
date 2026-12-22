@@ -5,10 +5,13 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5173, HOST = process.env.HOST || '0.0.0.0';
 const FILES = { 'index.html': 'text/html', 'levels.js': 'text/javascript', 'sim.js': 'text/javascript', 'net.js': 'text/javascript', 'audio.js': 'text/javascript' };
 
+// Everyone in a room must run the same version, or their levels and physics won't match.
+const BUILD = crypto.createHash('sha256').update(Object.keys(FILES).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('')).digest('hex').slice(0, 12);
+
 const web = require('http').createServer((q, r) => {
   const name = q.url.split('?')[0].slice(1) || 'index.html';
   if (!Object.hasOwn(FILES, name)) { r.writeHead(404); r.end('Not found'); return; }
-  fs.readFile(path.join(__dirname, name), (e, d) => { r.writeHead(e ? 500 : 200, { 'Content-Type': FILES[name] + '; charset=utf-8', 'Cache-Control': 'no-cache' }); r.end(e ? 'Error' : d); });
+  fs.readFile(path.join(__dirname, name), (e, d) => { r.writeHead(e ? 500 : 200, { 'Content-Type': FILES[name] + '; charset=utf-8', 'Cache-Control': 'no-cache' }); r.end(e ? 'Error' : name === 'index.html' ? d.toString().replace('__BUILD__', BUILD) : d); });
 });
 
 const rooms = new Map(); // code -> Map(socket -> { id, card })
@@ -20,6 +23,7 @@ new WebSocketServer({ server: web, maxPayload: 8192 }).on('connection', (ws) => 
   ws.on('message', (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!room && typeof m?.join === 'string' && /^[A-Z]{4}$/.test(m.join)) {
+      if (m.v !== BUILD) { ws.send('{"old":true}'); ws.close(); return; }
       code = m.join; const r = rooms.get(code) || new Map();
       if (r.size >= 8) { ws.send('{"full":true}'); ws.close(); return; }
       rooms.set(code, r); room = r; me = { id: crypto.randomBytes(6).toString('hex'), card: {} };

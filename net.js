@@ -23,14 +23,15 @@ const Net = (() => {
       const all = new Map(); let me, change = () => {}, lost = () => {}, gone = false, out = null, timer = 0;
       const flush = () => { timer = 0; if (out && ws.readyState === 1) ws.send(JSON.stringify({ card: out })); out = null; };
       const t = setTimeout(() => { gone = true; ws.close(); no(new Error('The game server did not answer.')); }, 8000);
-      ws.onopen = () => ws.send(JSON.stringify({ join: code }));
+      ws.onopen = () => ws.send(JSON.stringify({ join: code, v: window.BUILD }));
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
+        if (m.old) { clearTimeout(t); gone = true; no(Object.assign(new Error('The game was updated. Refresh the page.'), { old: true })); return; }
         if (m.full) { clearTimeout(t); gone = true; no(new Error('That room is full.')); return; }
         if (m.you) {
           clearTimeout(t); me = m.you; all.set(me, {}); for (const [id, card] of m.peers) all.set(id, card);
           ok({
-            set: (card) => { all.set(me, { ...all.get(me), ...card }); out = { ...out, ...card }; timer ||= setTimeout(flush, 30); },
+            set: (card) => { all.set(me, { ...all.get(me), ...card }); out = { ...out, ...card }; timer ||= setTimeout(flush, 0); },
             peers: () => [...all].map(([id, card]) => ({ id, me: id === me, card })),
             on: (c, l) => { change = c; lost = l; setTimeout(c); },
             leave: () => { gone = true; ws.close(); },

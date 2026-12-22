@@ -43,6 +43,7 @@ p{margin:0}
 .levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
 .levels button{padding:5px 2px 6px;min-height:50px;font:400 17px/1.1 "Bowlby One",Impact,sans-serif;display:grid;justify-items:center;align-content:center;gap:4px}
 .pips{display:flex;gap:3px}.pips i{width:9px;height:9px;border-radius:50%;background:#36213f2e}.pips i.on{background:var(--red)}
+#wait{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:3;background:#36213f;color:#fff;font-weight:700;padding:9px 16px;border-radius:10px}#wait[hidden]{display:none}
 #eStars{display:flex;gap:8px}#eStars svg{width:52px;height:52px}
 .act{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 input[type=text]{font:700 18px/1.2 Figtree,system-ui,sans-serif;width:100%;min-height:48px;border:0;border-radius:10px;padding:8px 14px;background:#fff;color:var(--plum)}
@@ -158,8 +159,10 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
   <p id="eWait" hidden>Waiting for the host to start the next run.</p>
 </div></div>
 
+<div id="wait" role="status" hidden>Waiting for the host</div>
 <div id="touch"><div><button data-k="l">Left</button><button data-k="r">Right</button></div><div><button data-k="g">Grab</button><button data-k="j">Jump</button></div></div>
 
+<script>window.BUILD = '__BUILD__';</script>
 <script src="levels.js"></script>
 <script src="sim.js"></script>
 <script src="net.js"></script>
@@ -445,7 +448,10 @@ async function connect(code, host) {
     link.on(peersChanged, () => dropped('The connection to the room was lost.'));
     say.textContent = '';
     if (host) { show('lobby'); lobby(); } else { say.textContent = 'Looking for the host'; peersChanged(); setTimeout(() => { if (net?.link === link && !net.hostId) dropped('No game found with the code ' + code + '. Check it with your friend.'); }, 7000); }
-  } catch (e) { say.className = 'err'; say.textContent = e.message; } finally { $('bHost').disabled = $('bJoin').disabled = false; }
+  } catch (e) {
+    if (e.old) { try { sessionStorage.setItem('ddi-rejoin', host ? 'host' : code); } catch { /* storage off */ } location.reload(); return; } // get the new version, then come back here
+    say.className = 'err'; say.textContent = e.message;
+  } finally { $('bHost').disabled = $('bJoin').disabled = false; }
 }
 function leave() { const l = net?.link; net = null; l?.leave(); }
 function dropped(msg) { leave(); backTo = ''; demo(); show('online'); $('oMsg').className = 'err'; $('oMsg').textContent = msg; }
@@ -484,8 +490,8 @@ function fromHost(c) {
     if (mode === 'lobby') lobby();
   }
   if (c.phase === 'play' && Number.isInteger(c.run) && c.run > 0 && Array.isArray(c.snap)) {
-    if (c.run !== net.run) { net.run = c.run; net.n = 0; net.hist = []; net.off = null; begin({ players: Math.max(2, Math.min(4, c.snap.length - 2)), cargo, level }); }
-    if (c.snap !== net.seen) { net.seen = c.snap; net.fresh = c; }
+    if (c.run !== net.run) { net.run = c.run; net.heard = performance.now(); net.n = 0; net.hist = []; net.off = null; begin({ players: Math.max(2, Math.min(4, c.snap.length - 2)), cargo, level }); }
+    if (c.snap !== net.seen) { net.seen = c.snap; net.fresh = c; net.heard = performance.now(); }
   }
 }
 function hostStart() {
@@ -498,8 +504,9 @@ function hostRead() { // everyone else's keys
     const p = game.players[i], k = s && cards.get(s.id); if (!i || !p || !Array.isArray(k) || k.length !== 7 || !k.every(Number.isFinite) || k[6] !== net.run) return;
     if (k[2] !== s.n) { // [keys, stick, tick, jump presses, grab presses, resets, run]
       if (s.n >= 0 && s.run === net.run) { if (k[3] > s.jumps) s.jp = 2; if (k[4] > s.grabs) s.gp = 2; if (k[5] > s.resets) game.reset(); }
-      Object.assign(s, { n: k[2], k: 0, jumps: k[3], grabs: k[4], resets: k[5], run: net.run });
+      Object.assign(s, { at: performance.now(), n: k[2], k: 0, jumps: k[3], grabs: k[4], resets: k[5], run: net.run });
     }
+    if (performance.now() - s.at > 700) { p.in = EMPTY(); return; } // their connection stalled: don't keep running
     const b = k[0]; p.in = { l: b & 1, r: b >> 1 & 1, j: b >> 2 & 1, g: b >> 3 & 1, s: Math.max(0.3, Math.min(1, k[1])) };
     if (s.jp-- > 0) p.in.j = 1; if (s.gp-- > 0) p.in.g = 1; // a tap too quick to be caught between messages
   });
@@ -517,7 +524,7 @@ function clientSend(now, i) {
 const spots = () => [game.obj, ...game.players].map((o) => [o.x, o.y, o.a || 0]);
 function catchUp() { // take the host's state, then replay the keys it hasn't seen yet
   const c = net.fresh; net.fresh = null; if (!c || c.run !== net.run) return;
-  const before = spots(), state = game.state, check = game.check, me = game.players[net.slot]; if (!game.load(c.snap)) return;
+  const before = spots(), state = game.state, check = game.check, me = game.players[net.slot]; if (!game.load(c.snap)) { dropped('Your game and the host\'s are different versions. Both of you should refresh the page.'); return; }
   const ack = Number(c.ack?.[net.slot]) || 0; net.hist = net.hist.filter((h) => h.n > ack);
   if (me) for (const h of net.hist.slice(-110)) { me.in = h.i; game.step(); }
   game.events.length = 0;
@@ -594,7 +601,7 @@ function lobby() {
     const s = net.seats[i], d = document.createElement('div'), c = document.createElement('i'); c.style.background = s ? COL[i] : '#ffffff40';
     d.append(c, s ? s.name + (i ? '' : ' (host)') + (net.host ? (i ? '' : ', you') : s.id === net.me ? ', you' : '') : i === 1 && count < 2 ? 'Open. A bot fills in if you start now' : 'Open'); if (!s) d.className = 'open'; return d;
   }));
-  $('bStart').hidden = !net.host; $('lText').textContent = net.host ? 'Send your friends the code. Keep this tab in front while you play: your computer runs the game.' : 'Waiting for the host to start.'; cargoPicker();
+  $('bStart').hidden = !net.host; $('lText').textContent = net.host ? 'Send your friends the code. Keep this tab open while you play: your computer runs the game.' : 'Waiting for the host to start.'; cargoPicker();
 }
 function toggle(id, key) {
   $(id).innerHTML = ['On', 'Off'].map((t, i) => `<button aria-pressed="${opt[key] === !i}">${t}</button>`).join('');
@@ -621,13 +628,15 @@ on('bMenu', () => { if (!net) { demo(); setup(); } else if (net.host) { net.run 
 on('bFull', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => { $('bFull').textContent = 'Not available here'; }); });
 
 // ---------- loop ----------
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; const t = now / 1000, menu = inMenu();
+function update(now) {
+  const dt = Math.max(0, Math.min(net ? 0.25 : 0.05, (now - last) / 1000 || 0)); last = Math.max(last, now); const t = now / 1000, menu = inMenu();
   const live = menu ? !calm : net ? true : mode === 'play';
   if (live) {
     acc += dt; const pad = pads();
     if (menu) { for (; acc >= DT; acc -= DT) game.step(); } else if (net && !net.host) {
       if (net.fresh) catchUp();
+      if (!net) return dt;
+      const lost = now - net.heard > 400 && game.state === 'play'; $('wait').hidden = !lost; if (lost) acc = 0; // don't play on alone
       const i = myInput(pad[0]), me = game.players[net.slot]; tapped.clear();
       for (; acc >= DT; acc -= DT) { net.n++; if (me) { me.in = i; net.hist.push({ n: net.n, i }); } game.step(); }
       if (net.hist.length > 480) net.hist = net.hist.slice(-240);
@@ -649,11 +658,23 @@ function frame(now) {
     for (const p of game.players) pose(p, Math.min(dt, 0.03));
     camera(false, dt);
   }
-  drawSmooth(t, dt);
+  if (!net || net.host || menu) $('wait').hidden = true;
+  return dt;
+}
+function frame(now) {
+  const dt = update(now), menu = inMenu(); drawSmooth(now / 1000, dt);
   if (!menu) { const h = Math.round(game.health); $('fill').style.width = h + '%'; $('fill').style.background = h > 35 ? '#ffd21f' : '#e8402c'; $('pct').textContent = h + '% intact'; $('pct').style.color = h > 60 ? '#36213f' : '#fff'; $('clock').textContent = game.time.toFixed(1); }
   requestAnimationFrame(frame);
 }
+// Browsers stop redrawing a tab that is hidden or covered by another window. An online game has to keep
+// going for the others, so a worker's clock (which isn't slowed down) steps in whenever redrawing stops.
+const tick = () => { const now = performance.now(); if (net && now - last > 45) update(now); };
+try { new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' }))).onmessage = tick; } catch { setInterval(tick, 16); }
 demo(); show('home'); requestAnimationFrame(frame);
+try { // back from a reload that fetched a new version
+  const back = sessionStorage.getItem('ddi-rejoin'); sessionStorage.removeItem('ddi-rejoin');
+  if (back) { $('bOnline').click(); if (back !== 'host') $('code').value = back; $('oMsg').textContent = 'The game was just updated. ' + (back === 'host' ? 'Create your room again.' : 'Press Join again.'); }
+} catch { /* storage off */ }
 }
 </script>
 </body>
