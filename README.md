@@ -13,4 +13,4 @@ A 3D maze game for one to three people, on the same site at `/maze/`. The Archit
 
 - `node maze/test.mjs 12`: a computer Runner plays twelve random mazes
 
-`maze/rules.mjs` holds the maze, traps, enemies, weapons and the fight, `view.mjs` draws it with three.js, `models.mjs` the models, `surfaces.mjs` the walls and floors, `puzzles.mjs` the locks, `sound.mjs` the music and effects, and `main.mjs` the rooms, menus and controls.
+`maze/rules.mjs` holds the maze, traps, enemies, weapons and the fight, `view.mjs` draws it with three.js, `effects.mjs` the beam, stasis, shockwaves and route arrows, `models.mjs` the models, `surfaces.mjs` the walls and floors, `puzzles.mjs` the locks, `sound.mjs` the music and effects, and `main.mjs` the rooms, menus and controls.

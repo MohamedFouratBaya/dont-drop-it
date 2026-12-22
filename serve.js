@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), zl
 const { WebSocketServer } = require('ws');
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5173, HOST = process.env.HOST || '0.0.0.0';
 const JS = 'text/javascript', FILES = { 'index.html': 'text/html', 'levels.js': JS, 'sim.js': JS, 'worlds.js': JS, 'looks.js': JS, 'net.js': JS, 'audio.js': JS };
-const MAZE = { 'maze/index.html': 'text/html', 'maze/rules.mjs': JS, 'maze/view.mjs': JS, 'maze/models.mjs': JS, 'maze/surfaces.mjs': JS, 'maze/puzzles.mjs': JS, 'maze/sound.mjs': JS, 'maze/main.mjs': JS };
+const MAZE = { 'maze/index.html': 'text/html', 'maze/rules.mjs': JS, 'maze/view.mjs': JS, 'maze/effects.mjs': JS, 'maze/models.mjs': JS, 'maze/surfaces.mjs': JS, 'maze/puzzles.mjs': JS, 'maze/sound.mjs': JS, 'maze/main.mjs': JS };
 
 // Everyone in a room must run the same version, or their levels and physics won't match.
 const build = (list) => crypto.createHash('sha256').update(Object.keys(list).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('')).digest('hex').slice(0, 12);
