@@ -1,13 +1,14 @@
 {
   "name": "dont-drop-it",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "main": "serve.js",
   "scripts": {
     "start": "node serve.js",
-    "test": "node test.js"
+    "test": "node test.js && node maze/test.mjs"
   },
   "dependencies": {
+    "three": "^0.188.0",
     "ws": "^8.18.0"
   },
   "engines": {

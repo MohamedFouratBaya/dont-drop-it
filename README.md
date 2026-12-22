@@ -6,3 +6,11 @@ A co-op carrying game for the browser. Two to four movers haul one of nine awkwa
 - `npm test`: computer players run every level with every crew and cargo (`node test.js 3` for just level 4, `node test.js endless 20` for random courses)
 
 `levels.js` lists the levels, `sim.js` holds the rules and physics, `worlds.js` how each dimension looks, `looks.js` clothes and cargo drawings, `net.js` the rooms, `audio.js` the sound, and `index.html` the drawing and menus.
+
+# Dead End
+
+A 3D maze game for one to three people, on the same site at `/maze/`. The Architect builds a maze against the clock, the Runner fights through it in first person, and the Oracle guides from above and solves the locks. The computer fills any empty role.
+
+- `node maze/test.mjs 12`: a computer Runner plays twelve random mazes
+
+`maze/rules.mjs` holds the maze, traps, enemies, weapons and the fight, `view.mjs` draws it with three.js, `models.mjs` the models, `surfaces.mjs` the walls and floors, `puzzles.mjs` the locks, `sound.mjs` the music and effects, and `main.mjs` the rooms, menus and controls.

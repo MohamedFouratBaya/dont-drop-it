@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="__BUILD__">
+<title>Dead End</title><meta name="description" content="A 3D maze game for one to three people. One builds the maze, one fights through it, one watches from above.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 2h12v12H8V8' fill='none' stroke='%23f0a63c' stroke-width='3'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/three/addons/"}}</script>
+<style>
+:root{--slate:#1d2a33;--deep:#121b21;--concrete:#a9b7bf;--bone:#eef1ee;--runner:#f0a63c;--architect:#e2705c;--oracle:#67b7c9;--pad:22px;color-scheme:dark}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--deep);color:var(--bone);font:450 16px/1.45 Archivo,"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,h3{font-stretch:125%;font-weight:850;line-height:1;letter-spacing:-.02em;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:#33454f;padding:11px 16px;font-weight:600;text-align:left;transition:background .12s}
+button:hover:not(:disabled){background:#425965}button:disabled{opacity:.42;cursor:default}
+button.go{background:var(--runner);color:#21160a}button.go:hover:not(:disabled){background:#ffbd5c}
+button[aria-pressed=true]{background:var(--bone);color:var(--slate)}
+:focus-visible{outline:3px solid var(--bone);outline-offset:3px}
+input[type=text],select{background:var(--deep);border:0;box-shadow:inset 0 -3px var(--concrete);padding:10px 12px;width:100%;user-select:text}
+input[type=range]{accent-color:var(--runner);width:100%}
+/* a panel is a room: four walls and one way out */
+.room{--w:var(--concrete);background:linear-gradient(var(--w),var(--w)) 0 0/100% 4px,linear-gradient(var(--w),var(--w)) 0 0/4px 100%,linear-gradient(var(--w),var(--w)) 0 100%/100% 4px,linear-gradient(var(--w),var(--w)) 100% 0/4px calc(100% - 74px),rgba(22,32,39,.93);background-repeat:no-repeat;padding:26px}
+.sheet{position:fixed;inset:0;display:flex;overflow:auto;padding:28px;z-index:5}.sheet>div{margin:auto;width:min(100%,540px)}
+#home{background:linear-gradient(90deg,rgba(14,21,26,.72),rgba(14,21,26,.12) 56%,transparent)}
+#home>div{margin:auto auto auto max(0px,4vw);width:min(100%,400px)}
+#home h1{font-size:clamp(58px,9vw,128px);line-height:.82;margin-left:-.05em;margin-bottom:20px}
+#home p{max-width:36ch;margin-bottom:26px;font-size:18px}
+nav{display:grid;gap:6px}.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+nav a{color:var(--concrete);padding:10px 0;font-weight:600}nav a:hover{color:var(--bone)}
+h2{font-size:32px;margin-bottom:16px}h3{font-size:18px}
+label.f{display:grid;gap:5px;margin-bottom:14px;color:var(--concrete);font-size:15px}label.f>*{color:var(--bone);font-size:16px}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}.say{color:#ffb9a8;min-height:1.45em;margin-top:10px}
+.join{display:grid;grid-template-columns:1fr auto;gap:6px}#code{font-weight:750;font-size:22px;letter-spacing:.18em;text-transform:uppercase}
+#lobby>div{width:min(100%,960px)}.head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:18px}.head h2{margin:0}.big{font-size:30px;font-weight:800;letter-spacing:.14em;user-select:text}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.roles button{--k:var(--runner);display:flex;flex-direction:column;gap:8px;min-height:168px;box-shadow:inset 0 6px var(--k);padding:22px 16px 14px;white-space:normal}
+.roles button[data-r=architect],.architect{--k:var(--architect)}.roles button[data-r=oracle],.oracle{--k:var(--oracle)}.roles span{font-size:14.5px;font-weight:450;line-height:1.4;color:#d3dcde}.roles b{margin-top:auto;color:var(--k);font-weight:750}.roles .mine{background:#4a626f}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:10px;margin:18px 0 12px}.opts label{margin:0}
+.themes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.themes button{padding:44px 10px 9px;font-size:14px;color:#fff}.themes button[aria-pressed=true]{box-shadow:inset 0 0 0 4px var(--bone)}
+.help{display:grid;gap:16px}.help h3{color:var(--k,var(--runner));margin-bottom:5px}.help p{color:#d3dcde}kbd{font:650 14px Archivo,sans-serif;background:var(--bone);color:var(--slate);padding:1px 6px}
+#end h2{font-size:clamp(44px,8vw,84px)}#end dl{display:grid;grid-template-columns:repeat(4,auto);gap:4px 26px;margin-top:20px}#end dt{color:var(--concrete);font-size:14px;grid-row:1}#end dd{margin:0;font-size:24px;font-weight:750;grid-row:2}
+/* in play */
+.hud{position:fixed;inset:0;pointer-events:none;z-index:2;text-shadow:0 1px 4px rgba(0,0,0,.65)}.hud button,.hud .room{pointer-events:auto;text-shadow:none}
+#top{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:20px;align-items:center;white-space:nowrap}#clock{font-size:34px;font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}#clock.late{color:#ff8468}
+#locks{display:flex;gap:7px}#locks i{width:20px;height:20px;border:3px solid var(--runner);rotate:45deg}#locks i.lit{border-color:var(--oracle);background:rgba(103,183,201,.35)}#locks i.done{border-color:#9dffb0;background:#9dffb0}
+#note{position:absolute;top:80px;left:50%;transform:translateX(-50%);text-align:center;font-size:19px;font-weight:600;width:min(90vw,60ch);text-wrap:balance}
+#shout{position:absolute;top:24%;left:50%;transform:translateX(-50%);font-size:clamp(30px,5vw,60px);font-weight:850;font-stretch:125%;color:var(--oracle);opacity:0;white-space:nowrap}#shout.on{animation:shout 1.9s both}@keyframes shout{0%{opacity:0;scale:1.25}10%,70%{opacity:1;scale:1}100%{opacity:0}}
+#cross{position:absolute;left:50%;top:50%;--g:7px}#cross i{position:absolute;background:var(--bone);box-shadow:0 0 3px #000}#cross i:nth-child(1),#cross i:nth-child(2){width:2px;height:8px;left:-1px}#cross i:nth-child(1){bottom:var(--g)}#cross i:nth-child(2){top:var(--g)}#cross i:nth-child(3),#cross i:nth-child(4){height:2px;width:8px;top:-1px}#cross i:nth-child(3){right:var(--g)}#cross i:nth-child(4){left:var(--g)}
+#mark{position:absolute;left:-13px;top:-13px;width:26px;height:26px;opacity:0;stroke:#fff;stroke-width:2.6}#mark.head{stroke:var(--runner)}
+#hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(transparent 42%,rgba(190,28,12,.72))}#from{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}#from::before{content:"";position:absolute;left:-46px;top:-172px;width:92px;height:13px;background:#ff5a40;clip-path:polygon(0 100%,50% 0,100% 100%,50% 55%)}
+#body{position:absolute;left:26px;bottom:24px;width:250px}#hp{display:flex;align-items:baseline;gap:12px;font-size:46px;font-weight:800;font-stretch:112%;line-height:1}#lives{font-size:16px;font-weight:600}.bar{height:9px;background:rgba(10,16,20,.65);margin-top:7px}.bar i{display:block;height:100%;background:var(--bone);transform-origin:0 0}.bar.thin{height:4px}.bar.thin i{background:var(--oracle)}
+#guns{position:absolute;right:26px;bottom:24px;text-align:right}#ammo{font-size:46px;font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}#ammo small{font-size:22px;color:var(--concrete);font-weight:600}#guns ol{list-style:none;padding:0;margin-top:8px;display:flex;gap:14px;justify-content:end;color:var(--concrete);font-weight:600}#guns li.on{color:var(--runner)}
+#use{position:absolute;left:50%;top:60%;transform:translateX(-50%);text-align:center;font-weight:650;font-size:18px}#use .bar{width:190px;margin:9px auto 0}#use .bar i{background:var(--runner)}
+#map{position:absolute;right:22px;top:22px;width:176px;height:176px;background:rgba(14,21,26,.6)}
+.pin{position:absolute;left:0;top:0;font-weight:750;color:#9beaf8;text-align:center;font-size:15px;white-space:nowrap}
+#tools{position:absolute;left:18px;top:18px;bottom:18px;width:236px;padding:18px 16px;overflow:auto;display:flex;flex-direction:column;gap:13px}#tools h3{color:var(--architect);font-size:16px;margin-bottom:6px;display:flex;justify-content:space-between}#tools h3 span{color:var(--bone);font-stretch:100%;letter-spacing:0}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:4px}.pick button{padding:7px 8px;font-size:14.5px;display:flex;justify-content:space-between;gap:4px}.pick small{opacity:.75;font-size:14px}
+#under{position:absolute;left:270px;right:18px;bottom:20px;display:flex;flex-direction:column;align-items:center;gap:10px}#under p{font-weight:550;text-align:center}#under div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#deck{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:96vw}#deck>div{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#deck .tool{position:relative;overflow:hidden;min-width:148px}#deck .tool i{position:absolute;left:0;bottom:0;height:5px;width:100%;background:var(--k,var(--oracle));transform-origin:0 0}#deck .call{padding:8px 12px;font-size:15px}
+#puz{position:absolute;right:18px;top:50%;transform:translateY(-50%);width:330px;padding:20px}#puz h3{color:var(--oracle);margin-bottom:10px;font-size:20px}#puz p{margin-bottom:12px;font-size:15px}
+.circuit{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.circuit button{padding:0;aspect-ratio:1;background:#26363f;position:relative}.circuit svg{display:block;width:100%;transition:transform .13s}.circuit path{fill:none;stroke:#74878f;stroke-width:17}.circuit circle{fill:#74878f}.circuit .lit path{stroke:#6fe2f5}.circuit .lit circle{fill:#6fe2f5}.circuit .in{box-shadow:-6px 0 #6fe2f5}.circuit .out{box-shadow:6px 0 var(--runner)}.circuit.solved .lit path{stroke:#9dffb0}
+.wave{width:100%;background:#0d151a;margin-bottom:12px;display:block}.dial{display:grid;grid-template-columns:62px 1fr;align-items:center;margin-bottom:8px;font-weight:600}
+.pads{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pads button{aspect-ratio:1;padding:0}.pads button.on{background:#6fe2f5}
+#load{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:var(--deep);font-size:20px;font-weight:600;padding:30px;text-align:center}
+@media(max-width:760px){.roles,.themes{grid-template-columns:1fr 1fr}.roles button{min-height:0}#puz{width:min(330px,94vw);top:auto;bottom:130px;transform:none}#tools{width:190px}#under{left:214px}#end dl{grid-template-columns:auto auto}#end dt,#end dd{grid-row:auto}}
+@media(max-height:640px){#home h1{font-size:64px}#home p{margin-bottom:14px}}
+@media(prefers-reduced-motion:reduce){#shout.on{animation-timing-function:step-end}.circuit svg,button{transition:none}}
+</style></head><body>
+<canvas id="c" tabindex="-1" aria-label="Game view"></canvas>
+<div class="hud" id="hud" hidden>
+  <div id="runnerHud"><div id="hurt"></div><div id="from"></div><div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 26 26"><path d="M3 3l6 6M23 3l-6 6M3 23l6-6M23 23l-6-6"/></svg></div>
+    <div id="use"><span></span><div class="bar"><i></i></div></div><div id="body"><div id="hp"><span></span><span id="lives"></span></div><div class="bar"><i></i></div><div class="bar thin"><i></i></div></div>
+    <div id="guns"><div id="ammo"></div><ol></ol></div><canvas id="map" width="352" height="352"></canvas><div id="pins"></div></div>
+  <div id="top"><div id="clock"></div><div id="locks" role="img"><i></i><i></i><i></i></div></div><p id="note" role="status"></p><p id="shout" role="status"></p>
+  <div id="tools" class="room"></div><div id="under"><p id="about"></p><div id="moves"></div></div>
+  <div id="deck"></div><div id="puz" class="room" style="--w:var(--oracle)"><h3></h3><div></div></div>
+</div>
+<div class="sheet" id="home"><div><h1>Dead<br>End</h1><p>One of you builds a maze. One has to fight a way out of it. One watches from above and holds the key.</p>
+  <nav><button class="go" id="bOnline">Play online</button><button id="bAlone">Play alone</button><div class="two"><button id="bHelp">How to play</button><button id="bSet">Settings</button></div><a href="/">Play Don't Drop It instead</a></nav></div></div>
+<div class="sheet" id="online" hidden><div class="room"><h2>Play online</h2><label class="f">Your name<input type="text" id="name" maxlength="14" autocomplete="off"></label><button class="go" id="bHost">Create a room</button>
+  <label class="f" for="code" style="margin:22px 0 5px">Or join with a code</label><div class="join"><input type="text" id="code" maxlength="4" autocomplete="off" spellcheck="false"><button id="bJoin">Join</button></div><p class="say" id="say" role="alert"></p><div class="act"><button data-to="home">Back</button></div></div></div>
+<div class="sheet" id="lobby" hidden><div class="room"><div class="head"><h2 id="lobbyName">Your room</h2><div id="codeBox"><span class="big" id="codeText"></span> <button id="bCopy">Copy invite link</button></div></div>
+  <div class="roles" id="roles"></div><div class="opts" id="opts"></div><div class="themes" id="themes"></div><p class="say" id="lobbySay" role="status"></p><div class="act"><button class="go" id="bStart">Start</button><button id="bLeave">Leave</button></div></div></div>
+<div class="sheet" id="help" hidden><div class="room"><h2>How to play</h2><div class="help">
+  <div class="architect"><h3>The Architect builds</h3><p>Before the clock runs out, drag along the grid to raise walls, then hide traps and place enemies. There is always a limit on both. You can't seal the Runner in. During the run you can cut the lights, enrage the enemies or drop an ambush.</p></div>
+  <div><h3>The Runner fights</h3><p>Move with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, look with the mouse, click to shoot. <kbd>Shift</kbd> sprints, <kbd>Space</kbd> jumps, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> change weapon, <kbd>R</kbd> reloads, <kbd>F</kbd> swings the blade. Hold <kbd>E</kbd> at each of the three locks to wake it. <kbd>Q</kbd> asks the Oracle for directions.</p></div>
+  <div class="oracle"><h3>The Oracle guides</h3><p>You see the whole maze but not its hidden traps. Click to leave a pillar of light for the Runner. Scan for traps, drop supplies, stun enemies. When the Runner wakes a lock, solve its puzzle to open it. Three open locks open the way out.</p></div>
+  <p>Any role can be left empty: the computer builds the maze, runs it, or opens the locks slowly.</p></div><div class="act"><button class="go" data-back>Done</button></div></div></div>
+<div class="sheet" id="settings" hidden><div class="room"><h2>Settings</h2><label class="f">Music<input type="range" id="sMusic" min="0" max="1" step=".05"></label><label class="f">Sound effects<input type="range" id="sFx" min="0" max="1" step=".05"></label><label class="f">Mouse speed<input type="range" id="sMouse" min=".3" max="3" step=".1"></label>
+  <label class="f">Picture quality<select id="sQuality"><option value="0">Low, for older computers</option><option value="1">Medium</option><option value="2">High</option></select></label><div class="act"><button class="go" data-back>Done</button><button id="bFull">Full screen</button></div></div></div>
+<div class="sheet" id="pause" hidden><div class="room"><h2>Paused</h2><p id="pauseSay"></p><div class="act"><button class="go" id="bResume">Keep playing</button><button id="bSet2">Settings</button><button id="bHelp2">How to play</button><button id="bQuit">Leave the game</button></div></div></div>
+<div class="sheet" id="end" hidden><div class="room"><h2 id="endName"></h2><p id="endWhy"></p><dl id="endStats"></dl><p id="score" style="margin-top:16px"></p><div class="act" id="endAct"><button class="go" id="bSwap">Swap roles and go again</button><button id="bAgain">Same roles again</button><button id="bRoom">Back to the room</button></div><p id="endWait"></p></div></div>
+<div id="load">Pouring the concrete…</div>
+<script type="module">
+try{await import('./main.mjs');}catch(e){console.error(e);const l=document.getElementById('load');l.hidden=false;l.textContent='Dead End needs a browser with WebGL 2 switched on. Try an up-to-date Chrome, Edge or Firefox.';}
+</script></body></html>
