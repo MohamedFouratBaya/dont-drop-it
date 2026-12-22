@@ -15,6 +15,30 @@
   const crate = (x, w, h) => ({ t: 'crate', x, w, h }), sign = (x, w, clear = 215) => ({ t: 'sign', x, w, clear }), belt = (x, w, push) => ({ t: 'belt', x, w, push });
   const pad = (x, w = 260, power = 900) => ({ t: 'pad', x, w, power }), ball = (x, len = 405, amp = 0.95, speed = 1.9) => ({ t: 'ball', x, len, amp, speed });
   const wind = (x, w, force) => ({ t: 'wind', x, w, force }), ICE = { t: 'ice' };
+  // More for the other dimensions.
+  //   plat(width, y) thin floating platform; sink(width, y) goes down while someone stands on it
+  //   blink(width, y, phase) vanishes and comes back; wheel(width, radius, count, speed) platforms on a big turning wheel
+  //   warp(distance) a portal near the end of the building before it leads to the start of the one after it
+  //   fire/laser(x, width, period, on, phase) burns the cargo while it's on; rise(x, w, height) lifts everyone
+  //   meteor(x, period, phase), spin(x, height, length, speed), roll(x, length, period, phase), mine(x, height), ghost(x, height, reach)
+  //   tape(x, height) repairs the cargo; GOO is sticky
+  const plat = (w, y) => ({ t: 'plat', w, y }), sink = (w, y) => ({ t: 'sink', w, y }), blink = (w, y, ph = 0, period = 5.2, on = 3.7) => ({ t: 'blink', w, y, ph, period, on });
+  const wheel = (w, r, n = 3, speed = 0.5) => ({ t: 'wheel', w, r, n, speed }), warp = (w) => ({ t: 'warp', w });
+  const fire = (x, w = 80, period = 4.4, on = 1.3, ph = 0) => ({ t: 'zone', type: 'fire', x, w, period, on, ph }), laser = (x, w = 36, period = 4.2, on = 1.4, ph = 0) => ({ t: 'zone', type: 'laser', x, w, period, on, ph });
+  const rise = (x, w = 330, h = 420) => ({ t: 'rise', x, w, h }), tape = (x, h = 60) => ({ t: 'tape', x, h });
+  const meteor = (x, period = 3, ph = 0) => ({ t: 'mover', type: 'fall', x, period, ph }), spin = (x, h = 330, len = 150, speed = 1.5) => ({ t: 'mover', type: 'spin', x, h, len, speed });
+  const roll = (x, len, period = 3.4, ph = 0) => ({ t: 'mover', type: 'roll', x, len, period, ph }), mine = (x, h = 210, speed = 1.2) => ({ t: 'mover', type: 'mine', x, h, speed }), ghost = (x, h = 230, reach = 240, speed = 0.8) => ({ t: 'mover', type: 'ghost', x, h, reach, speed });
+  const GOO = { t: 'goo' };
+
+  // Each dimension has its own physics. reach: how far computer players dare to jump. deep: how far below the lowest floor you're lost.
+  const WORLDS = {
+    city: { name: 'City', grav: 1, reach: 160, deep: 550, about: 'Rooftops, cranes and bad weather' },
+    hell: { name: 'Hell', grav: 1, reach: 160, deep: 330, about: 'Fire, sinking rocks and falling meteors' },
+    space: { name: 'Space', grav: 0.5, reach: 290, deep: 650, thick: 90, about: 'Low gravity, lasers and wormholes' },
+    sea: { name: 'Deep sea', grav: 0.55, drag: 0.7, run: 0.9, reach: 240, deep: 600, about: 'Bubbles, currents and mines' },
+    candy: { name: 'Candy land', grav: 0.85, reach: 180, deep: 420, about: 'Jelly, caramel and rolling gumballs' },
+    dream: { name: 'Nightmare', grav: 0.9, reach: 170, deep: 600, thick: 130, about: 'Ghosts, darkness and vanishing floors' },
+  };
 
   const LIST = [
     { name: 'First shift', look: 'day', map: [R(1500, 600, crate(1100, 150, 40)), gap(80), R(900, 600, crate(450, 160, 45)), gap(100), R(1400, 590)] },
@@ -32,11 +56,42 @@
     { name: 'Loose tiles', look: 'storm', map: [R(1200, 600), gap(60), tile(300, 600), gap(60), R(620, 590, wind(60, 500, -900)), gap(60), tile(280, 575), gap(60), tile(280, 560), gap(60), R(800, 550, ball(400, 400, 0.95, 1.7)), gap(65), tile(280, 550), gap(65), R(1300, 540, wind(100, 450, 900))] },
     { name: 'Night shift', look: 'night', map: [R(1500, 620, crate(1000, 130, 45), crate(1130, 140, 90)), gap(95), R(760, 620, pad(520, 240, 820)), R(900, 550, sign(330, 300, 235)), lift(400, 540, 0.65), R(900, 550, ball(480, 400, 0.9, 1.6)), gap(60), tile(300, 540), gap(60), R(900, 530, belt(200, 360, -140)), gap(12), hoist(340, 530, 370, 0.65), gap(12), R(1300, 370)] },
     { name: 'The last delivery', look: 'night', map: [R(1500, 620, belt(900, 360, -130)), gap(95), R(700, 610, ICE, crate(350, 130, 40)), gap(65), tile(280, 600), gap(65), R(800, 590, ball(400, 400, 0.85, 1.5)), lift(400, 540, 0.65), R(760, 590, pad(520, 240, 820)), R(1000, 520, wind(150, 600, -650), crate(520, 120, 40)), gap(12), hoist(340, 520, 350, 0.65), gap(12), R(900, 350, sign(320, 320, 230), crate(450, 90, 28)), gap(100), R(420, 390), gap(65), tile(280, 420), gap(65), R(1600, 480, ball(440, 420, 0.9, 1.6), crate(800, 130, 45))] },
+
+    { world: 'hell', name: 'Welcome to hell', map: [R(1400, 600, fire(950)), gap(60), sink(330, 600), gap(60), R(1100, 600, fire(330), fire(780, 80, 4.4, 1.3, 2)), gap(90), R(500, 580, tape(250)), gap(60), sink(330, 580), gap(60), R(1400, 580, fire(420), crate(700, 130, 40))] },
+    { world: 'hell', name: 'Sinking feeling', map: [R(1200, 600), gap(60), sink(320, 600), gap(60), sink(320, 590), gap(60), sink(320, 580), gap(60), R(560, 570, tape(300, 130)), gap(60), sink(300, 560), gap(60), plat(300, 530), gap(60), sink(300, 520), gap(60), R(900, 520, fire(420)), gap(60), sink(320, 520), gap(60), sink(320, 540), gap(60), R(1300, 540)] },
+    { world: 'hell', name: 'Meteor shower', map: [R(1900, 600, meteor(900, 3.2), meteor(1300, 3.2, 1.5)), gap(90), R(1300, 580, meteor(300, 3), fire(620), meteor(950, 3, 1.2)), gap(60), sink(320, 580), gap(60), R(1500, 570, meteor(250, 3.4), tape(520), meteor(700, 3.4, 1.1), meteor(1150, 3.4, 2.2)), gap(90), R(1300, 560, fire(400, 80, 4.4, 1.3, 1))] },
+    { world: 'hell', name: "Devil's clock", map: [R(1700, 620, spin(1150)), wheel(310, 210), R(1100, 620, spin(500, 340, 160, -1.4)), gap(90), R(420, 600, tape(200)), gap(12), hoist(330, 600, 400, 0.65), gap(12), R(1500, 400, spin(450), fire(950)), gap(90), R(1300, 420, spin(420, 340, 150, 1.7))] },
+    { world: 'hell', name: 'Outrun the inferno', chase: 105, map: [R(1500, 600, crate(1000, 130, 40)), gap(60), sink(330, 600), gap(60), R(1300, 590, fire(450), crate(850, 140, 45)), gap(90), plat(320, 570), gap(80), plat(320, 550), gap(80), R(1300, 550, meteor(400, 3.4), tape(650), fire(950)), gap(60), sink(320, 550), gap(60), R(1000, 550, spin(500)), gap(90), R(1500, 540, crate(400, 130, 45), meteor(800, 3.4))] },
+
+    { world: 'space', name: 'One small step', map: [R(1200, 600), gap(170), R(500, 580), gap(160), plat(360, 540), gap(160), plat(360, 480), gap(160), R(900, 440, crate(400, 150, 80), tape(475, 170)), gap(170), plat(360, 520), gap(170), R(1400, 560, crate(400, 150, 80))] },
+    { world: 'space', name: 'Laser hall', map: [R(1900, 600, laser(850), laser(1350, 36, 4.2, 1.4, 2)), gap(160), R(1500, 580, laser(400), crate(720, 130, 80), laser(1080, 36, 4.2, 1.4, 1)), gap(160), plat(380, 540), gap(160), R(1900, 540, laser(400), tape(660), laser(900, 36, 4.2, 1.4, 1.4), laser(1350, 36, 4.2, 1.4, 2.8))] },
+    { world: 'space', name: 'Wormholes', map: [R(1500, 600, crate(750, 140, 80)), warp(1400), R(1500, 300, laser(800)), warp(1500), R(1300, 800, meteor(750, 3.6)), gap(190), R(1000, 760, tape(420)), warp(1300), R(1200, 420), gap(200), plat(380, 420), gap(190), R(1400, 440, laser(420))] },
+    { world: 'space', name: 'In orbit', map: [R(1300, 600), wheel(360, 230, 3, 0.4), R(800, 600, tape(400)), lift(400, 600, 0.6), R(700, 600), gap(12), hoist(350, 600, 260, 0.6), gap(12), R(900, 260, laser(450)), wheel(360, 230, 3, 0.4), R(1400, 260, meteor(450, 3.6))] },
+    { world: 'space', name: 'Black hole', chase: 110, map: [R(1500, 600, crate(1000, 130, 80)), gap(190), R(1000, 580, laser(480)), gap(190), plat(380, 540), gap(190), plat(380, 500), gap(190), R(1300, 500, meteor(450, 3.4), tape(700), laser(950)), warp(1300), R(1300, 700, crate(720, 130, 80)), gap(200), plat(380, 660), gap(200), R(1500, 640, meteor(400, 3.4), meteor(800, 3.4, 1.7))] },
+
+    { world: 'sea', name: 'First dive', map: [R(1500, 700, wind(700, 400, 500), rise(1165, 330, 400)), R(900, 420, wind(300, 400, -450)), gap(170), R(500, 440, tape(250, 140)), gap(180), R(900, 460, crate(420, 150, 80)), gap(170), R(1100, 640, rise(765, 330, 420)), R(1300, 360)] },
+    { world: 'sea', name: 'Jellyfish field', map: [R(1300, 650, pad(1020, 260, 780)), R(800, 500, pad(520, 260, 760)), R(800, 350, tape(400)), gap(190), R(800, 520), gap(180), R(800, 560, pad(520, 260, 800)), R(700, 410, wind(150, 400, 450)), gap(190), R(1400, 460, crate(420, 150, 80))] },
+    { world: 'sea', name: 'Minefield', map: [R(1800, 600, mine(850, 270), mine(1300, 280, 1.6)), gap(170), R(1100, 580, mine(520, 270, 1.4)), gap(180), plat(380, 560), gap(180), R(1100, 540, tape(250), mine(600, 280, 1.8)), gap(170), R(1600, 540, mine(400, 270), crate(720, 140, 80), mine(1050, 280, 1.5))] },
+    { world: 'sea', name: 'The big current', map: [R(1500, 600, wind(700, 500, -450)), gap(110), tile(330, 600), gap(110), tile(330, 590), gap(110), R(1000, 580, wind(200, 600, 500)), wheel(340, 220, 3, 0.45), R(900, 580, tape(300), rise(565, 330, 440)), R(1000, 300, wind(200, 600, -450)), gap(170), R(1400, 360, wind(200, 500, 500), mine(750, 280))] },
+    { world: 'sea', name: "Something's behind you", chase: 95, map: [R(1500, 600, crate(1000, 140, 70)), gap(170), R(1000, 580, mine(520, 280)), gap(170), plat(380, 560), gap(170), R(1000, 580, rise(665, 330, 420)), R(900, 330, tape(450)), gap(180), R(1100, 440, wind(300, 500, 600), mine(700, 300)), gap(120), tile(340, 460), gap(110), R(1600, 480, crate(420, 150, 80), mine(900, 290))] },
+
+    { world: 'candy', name: 'Sugar rush', map: [R(1500, 620, pad(700, 240, 520), pad(1100, 240, 640)), gap(100), R(1000, 600, pad(400, 260, 560)), gap(110), plat(320, 570), gap(100), plat(320, 540), gap(100), R(800, 530, tape(400, 150), pad(520, 240, 780)), R(1400, 430, pad(450, 240, 520))] },
+    { world: 'candy', name: 'Gumball alley', map: [R(2100, 600, roll(700, 1300, 4.2)), gap(100), R(1300, 590, roll(250, 950, 3.6, 1), tape(1150)), gap(110), R(420, 570), gap(110), R(2000, 560, roll(300, 1100, 3.8))] },
+    { world: 'candy', name: 'Sticky situation', map: [R(1500, 600, crate(1000, 140, 40)), gap(90), R(900, 600, GOO), gap(70), R(420, 590), gap(100), R(1000, 580, GOO, sign(420, 300, 230)), gap(70), sink(330, 580), gap(70), R(800, 570, GOO, tape(400)), lift(340, 540, 0.7), R(1400, 570, crate(420, 140, 45))] },
+    { world: 'candy', name: 'Lollipop wheels', map: [R(1300, 620), wheel(340, 210, 3, 0.42), R(700, 620, tape(350)), gap(60), tile(300, 610), gap(60), tile(300, 600), gap(60), R(700, 590), wheel(340, 210, 3, 0.42), R(800, 590, pad(500, 260, 780)), R(1400, 490, crate(450, 140, 45))] },
+    { world: 'candy', name: 'Layer cake', map: [R(1300, 760, pad(1030, 240, 780)), R(760, 660, pad(500, 240, 780)), R(760, 560, crate(350, 130, 45), tape(415, 110)), gap(12), hoist(330, 560, 330, 0.65), gap(12), R(1200, 330, roll(250, 800, 4)), gap(100), R(700, 350, GOO), gap(70), tile(320, 350), gap(70), R(760, 350, pad(500, 240, 780)), R(1300, 250)] },
+
+    { world: 'dream', name: 'Now you see it', map: [R(1200, 600), gap(70), blink(340, 600), gap(70), R(500, 590), gap(70), blink(340, 580, 1.4), gap(70), blink(340, 570, 0), gap(70), R(700, 560, tape(350)), gap(70), blink(340, 550), gap(70), plat(320, 540), gap(70), blink(340, 530, 2), gap(70), R(1300, 530)] },
+    { world: 'dream', name: 'Ghost town', map: [R(1900, 600, ghost(1000)), gap(100), R(1300, 590, ghost(450, 240, 260, 1), crate(850, 140, 45)), gap(70), blink(340, 580), gap(70), R(1200, 570, tape(250), ghost(650, 230, 300, 0.9)), gap(100), R(1500, 560, ghost(420, 240, 240, 1.1), ghost(850, 260, 260, 0.8))] },
+    { world: 'dream', name: 'Lights out', dark: true, map: [R(1500, 600, crate(1000, 140, 45)), gap(100), R(700, 590), gap(70), tile(300, 580), gap(70), R(900, 570, sign(320, 320, 220), tape(750)), gap(110), R(420, 550), gap(110), R(900, 540, crate(380, 120, 45), crate(500, 140, 90)), lift(340, 540, 0.65), R(1400, 540, ghost(500))] },
+    { world: 'dream', name: 'The clocktower', map: [R(1700, 640, spin(1150, 340, 150, 1.4)), gap(12), hoist(330, 640, 430, 0.65), gap(12), R(1000, 430, spin(500, 340, 160, -1.6)), gap(80), blink(340, 420), gap(80), R(700, 420, tape(350)), wheel(320, 210, 3, 0.5), R(900, 420, ghost(450)), gap(80), blink(340, 410, 1.5), gap(80), R(1300, 400, spin(450, 340, 150, 1.8))] },
+    { world: 'dream', name: "Don't look back", dark: true, chase: 100, map: [R(1500, 600, crate(1000, 140, 45)), gap(100), R(900, 590, ghost(450)), gap(80), plat(320, 580), gap(80), plat(320, 560), gap(80), R(1300, 560, crate(500, 140, 45), tape(720)), warp(1200), R(1300, 760, ghost(800)), gap(70), tile(320, 750), gap(70), R(900, 740, spin(450)), gap(100), R(1500, 730, crate(420, 140, 45))] },
   ];
+  for (const l of LIST) { l.world ??= 'city'; l.look ??= l.world; }
 
   function make(id) {
-    const L = LIST[id] || LIST[0], out = { solids: [], balls: [], winds: [], checkpoints: [150], look: L.look };
-    let x = -400, prev = 600, low = 0, end = 0;
+    const L = LIST[id] || LIST[0], K = WORLDS[L.world], out = { solids: [], balls: [], winds: [], zones: [], portals: [], tapes: [], checkpoints: [150], look: L.look, world: L.world, dark: !!L.dark, chaseSpeed: L.chase || 0, grav: K.grav, drag: K.drag || 0, run: K.run || 1, reach: K.reach };
+    let from = null, x = -400, prev = 600, low = 0, end = 0;
     L.map.forEach((s, n) => {
       if (s.t === 'gap') { x += s.w; return; }
       if (s.t === 'lift') { // s.travel is the whole gap; the platform stops 15 short of each side
@@ -44,9 +99,18 @@
       }
       if (s.t === 'hoist') { out.solids.push({ kind: 'hoist', x, y: s.y0, w: s.w, h: 26, y0: s.y0, y1: s.y1, speed: s.speed }); x += s.w; return; }
       if (s.t === 'tile') { out.solids.push({ kind: 'tile', x, y: s.y, w: s.w, h: 24, y0: s.y, c: 0 }); x += s.w; return; }
+      if (s.t === 'plat') { out.solids.push({ kind: 'plat', x, y: s.y, w: s.w, h: 26 }); x += s.w; prev = s.y; return; }
+      if (s.t === 'sink') { out.solids.push({ kind: 'sink', x, y: s.y, w: s.w, h: 60, y0: s.y, c: 0 }); x += s.w; return; }
+      if (s.t === 'blink') { out.solids.push({ kind: 'blink', x, y: s.y, w: s.w, h: 26, y0: s.y, period: s.period, on: s.on, ph: s.ph }); x += s.w; return; }
+      if (s.t === 'wheel') {
+        const cx = x + 12 + s.r + s.w / 2; for (let i = 0; i < s.n; i++) out.solids.push({ kind: 'wheel', x: cx, y: prev, w: s.w, h: 26, cx, cy: prev, r: s.r, a: i * Math.PI * 2 / s.n, speed: s.speed, vx: 0 });
+        x += s.r * 2 + s.w + 24; return;
+      }
+      if (s.t === 'warp') { from = { x: x - 250, y: prev }; x += s.w; return; }
       const has = (t) => s.items.some((i) => i.t === t);
-      out.solids.push({ kind: 'roof', x, y: s.y, w: s.w, h: 1100, ice: has('ice') });
-      if (n && s.w >= 500 && L.map[n - 1].t !== 'roof') out.checkpoints.push(x + 100);
+      out.solids.push({ kind: 'roof', x, y: s.y, w: s.w, h: K.thick || 1100, ice: has('ice'), slow: has('goo') });
+      if (from) { out.portals.push({ ...from, tx: x + 330, ty: s.y }); from = null; }
+      if (n && s.w >= 500 && L.map[n - 1].t !== 'roof') out.checkpoints.push(x + (L.map[n - 1].t === 'warp' ? 330 : 100));
       for (const i of s.items) {
         const at = x + (i.x || 0);
         if (i.t === 'crate') out.solids.push({ kind: 'crate', x: at, y: s.y - i.h, w: i.w, h: i.h, ice: false });
@@ -54,11 +118,21 @@
         if (i.t === 'belt') out.solids.push({ kind: 'belt', x: at, y: s.y - 14, w: i.w, h: 14, push: i.push });
         if (i.t === 'pad') out.solids.push({ kind: 'pad', x: at, y: s.y - 18, w: i.w, h: 18, power: i.power });
         if (i.t === 'ball') out.balls.push({ px: at, py: s.y - 115 - i.len, len: i.len, r: 38, amp: i.amp, speed: i.speed });
+        if (i.t === 'mover') {
+          if (i.type === 'spin') for (const k of [0.45, 1]) for (const a of [0, Math.PI]) out.balls.push({ type: 'spin', px: at, py: s.y - i.h - 40, len: i.len * k, a, r: 22, speed: i.speed, end: k === 1 });
+          if (i.type === 'fall') out.balls.push({ type: 'fall', px: at, py: s.y, r: 30, period: i.period, ph: i.ph });
+          if (i.type === 'roll') out.balls.push({ type: 'roll', px: at, py: s.y - 24, len: i.len, r: 24, period: i.period, ph: i.ph }, { type: 'roll', px: at, py: s.y - 24, len: i.len, r: 24, period: i.period, ph: i.ph + i.period / 2 });
+          if (i.type === 'mine') out.balls.push({ type: 'mine', px: at, py: s.y - i.h, floor: s.y, r: 30, speed: i.speed });
+          if (i.type === 'ghost') out.balls.push({ type: 'ghost', px: at, py: s.y - i.h, len: i.reach, r: 32, speed: i.speed });
+        }
+        if (i.t === 'zone') out.zones.push({ type: i.type, x: at, w: i.w, y: s.y, h: i.type === 'laser' ? 520 : 330, period: i.period, on: i.on, ph: i.ph });
+        if (i.t === 'rise') out.winds.push({ x: at, w: i.w, y: s.y, h: i.h, force: 0, up: 1 });
+        if (i.t === 'tape') out.tapes.push({ x: at, y: s.y - i.h });
         if (i.t === 'wind') out.winds.push({ x: at, w: i.w, y: s.y, force: i.force });
       }
       x += s.w; prev = s.y; low = Math.max(low, s.y); end = s.y;
     });
-    return Object.assign(out, { goal: x - 440, goalY: end, pit: low + 550 });
+    return Object.assign(out, { goal: x - 440, goalY: end, pit: low + K.deep, brink: low + Math.max(100, K.deep - 450) });
   }
-  return { LIST, make };
+  return { LIST, WORLDS, make };
 });

@@ -21,10 +21,10 @@
   };
 
   // Everything that changes during play, so a game can be sent to other computers and restored.
-  const PF = ['x', 'y', 'vx', 'vy', 'grip', 'ramp', 'hang', 'ground', 'hold', 'jWas', 'gWas', 'coyote', 'early', 'kick', 'tired', 'rising', 'carry', 'face', 'walk', 'blame', 'falls', 'slips', 'pushing', 'skid', 'alone', 'solo', 'ice', 'bot'];
-  const FLAGS = new Set(['ground', 'rising', 'pushing', 'skid', 'ice', 'bot']);
+  const PF = ['x', 'y', 'vx', 'vy', 'grip', 'ramp', 'hang', 'ground', 'hold', 'jWas', 'gWas', 'coyote', 'early', 'kick', 'tired', 'rising', 'carry', 'face', 'walk', 'blame', 'falls', 'slips', 'pushing', 'skid', 'alone', 'solo', 'ice', 'slow', 'bot'];
+  const FLAGS = new Set(['ground', 'rising', 'pushing', 'skid', 'ice', 'slow', 'bot']);
   const OF = ['x', 'y', 'vx', 'vy', 'a', 'va', 'flip'];
-  const GF = ['t', 'time', 'health', 'check', 'hitCool', 'drops'];
+  const GF = ['t', 'time', 'health', 'check', 'hitCool', 'drops', 'chase', 'got'];
   const STATES = ['play', 'won', 'smashed'];
   const num = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
   const TILE_HOLD = 1.1, TILE_BACK = 4; // seconds a tile holds after the first step, and until it's back
@@ -32,7 +32,7 @@
 
   class Game {
     constructor({ players = 2, bots = [], cargo = 'piano', auto = false, level = 0 } = {}) {
-      Object.assign(this, Levels.make(level)); this.level = level; this.tiles = this.solids.filter((s) => s.kind === 'tile');
+      Object.assign(this, Levels.make(level)); this.level = level; this.tiles = this.solids.filter((s) => s.kind === 'tile' || s.kind === 'sink');
       this.n = players; this.auto = auto; this.cargo = cargo;
       const c = CARGO[cargo];
       this.obj = { w: c.w * (1 + 0.3 * (players - 2)), h: c.h, m: c.m, frag: c.frag, bounce: c.bounce };
@@ -40,11 +40,12 @@
       this.players = Array.from({ length: players }, (_, i) => ({
         i, bot: bots.includes(i), in: { l: 0, r: 0, j: 0, g: 0 }, blame: 0, falls: 0, slips: 0, hangTime: 0, face: 1, walk: 0,
       }));
-      this.t = 0; this.time = 0; this.health = 100; this.check = 0; this.state = 'play'; this.events = []; this.hitCool = 0; this.drops = 0;
+      this.t = 0; this.time = 0; this.health = 100; this.check = 0; this.state = 'play'; this.events = []; this.hitCool = 0; this.drops = 0; this.got = 0; // got: which tape rolls are used up
       this.spawn();
     }
 
     spawn() {
+      this.chase = this.checkpoints[this.check] - 850;
       const x = this.checkpoints[this.check], y = this.floorAt(x);
       const o = this.obj;
       Object.assign(o, { x, y: y - PH - 8 - o.h / 2, vx: 0, vy: 0, a: 0, va: 0, flip: false });
@@ -76,9 +77,14 @@
       for (const s of this.solids) {
         if (s.kind === 'lift') { const nx = between(s.x0, s.x1, s, this.t); s.vx = dt ? (nx - s.x) / dt : s.vx; s.x = nx; }
         if (s.kind === 'hoist') s.y = between(s.y0, s.y1, s, this.t);
+        if (s.kind === 'sink') { if (dt) s.c = Math.max(0, Math.min(500, s.c + (s.on ? 62 : -80) * dt)); s.on = false; s.y = s.y0 + s.c; }
+        if (s.kind === 'blink') { const k = (this.t + s.ph) % s.period; s.left = s.on - k; s.y = s.left > 0 ? s.y0 : s.y0 + 5000; s.soon = s.left < 1; }
+        if (s.kind === 'wheel') { const a = s.a + this.t * s.speed; s.x = s.cx + Math.cos(a) * s.r - s.w / 2; s.y = s.cy + Math.sin(a) * s.r; s.vx = -Math.sin(a) * s.r * s.speed; }
         if (s.kind === 'tile') { if (s.c && dt) s.c += dt; if (s.c > TILE_BACK) s.c = 0; s.y = s.c > TILE_HOLD ? s.y0 + 5000 : s.y0; }
       }
     }
+
+    hot(z, t = this.t) { return (t + z.ph) % z.period < z.on; } // is this fire or laser on?
 
     floorAt(x) { return Math.min(...this.solids.filter((s) => s.kind === 'roof' && x > s.x && x < s.x + s.w).map((s) => s.y)); }
     slotX(s) { return (-0.42 + 0.84 * s / (this.n - 1)) * this.obj.w; }
@@ -126,7 +132,7 @@
 
     think(p) { // computer partner: keeps its place under the cargo, jumps gaps and steps
       const inp = { l: 0, r: 0, j: 0, g: 0 };
-      const floor = (x) => this.solids.some((s) => x > s.x && x < s.x + s.w && s.y >= p.y - 20 && s.y < p.y + 150);
+      const floor = (x) => this.solids.some((s) => !s.soon && x > s.x && x < s.x + s.w && s.y >= p.y - 20 && s.y < p.y + 150);
       let target = p.x;
       if (p.grip < 0) {
         const a = this.freeAnchor(p);
@@ -164,17 +170,26 @@
       if (dir && p.ground) {
         const ax = p.x + dir * 30;
         const wall = this.solids.find((s) => ax > s.x && ax < s.x + s.w && s.y < p.y - STEP && s.y + s.h > p.y - PH);
-        const under = this.solids.some((s) => ax > s.x && ax < s.x + s.w && s.y >= p.y - STEP && s.y < p.y + 150);
-        if (wall && p.y - wall.y > 110) dir = 0; // far too high: wait for the lift
+        const under = this.solids.some((s) => !s.soon && ax > s.x && ax < s.x + s.w && s.y >= p.y - STEP && s.y < p.y + 150);
+        if (wall && p.y - wall.y > 110 / this.grav) dir = 0; // far too high: wait for the lift
         else if (wall) inp.j = 1;
         else if (!under) {
           const land = this.solids.some((s) => {
             const edge = dir > 0 ? s.x - p.x : p.x - (s.x + s.w);
-            return edge > 0 && edge < 160 && s.y > p.y - 95 && s.y < p.y + 150;
+            return !s.soon && edge > 0 && edge < this.reach && s.y > p.y - 95 / this.grav && s.y < p.y + 150;
           });
           if (land) inp.j = 1; else dir = 0;
         }
       }
+      if (dir > 0 && p.ground && this.zones.length) { // wait for the fire or laser ahead to stop, with time to get everyone through
+        const front = this.obj.x + this.obj.w / 2, z = this.zones.find((q) => front > q.x - 90 && front < q.x + 15);
+        if (z && [0, 0.4, 0.8, 1.2, 1.6].some((d) => this.hot(z, this.t + d))) dir = 0;
+      }
+      if (dir > 0 && p.ground) { // wait for a vanishing platform to be freshly back
+        const front = Math.max(this.obj.x + this.obj.w / 2, p.x + 20), z = this.solids.find((q) => q.kind === 'blink' && front > q.x - 200 && front < q.x + 10);
+        if (z && z.left < 1.9) dir = 0;
+      }
+      if (p.ground && this.balls.some((b) => b.type === 'roll' && b.x > p.x && b.x - p.x < 105 && Math.abs(b.y - p.y) < 40)) inp.j = 1;
       if (!p.ground && p.jWas && p.hang < 0.3) inp.j = boss ? boss.in.j || p.solo : 1; // hold the jump as long as you do
       if (p.ground) p.solo = inp.j && !(boss && boss.in.j) ? 1 : 0; // the bot's own jump, not a copy of yours
       if (p.hang > 0.45 && p.kick <= 0 && !p.jWas) inp.j = 1;
@@ -189,7 +204,9 @@
 
       this.moveSolids(DT);
 
-      let fx = 0, fy = o.m * G, tq = 0;
+      const g = this.grav, lifted = (x, y) => this.winds.some((z) => z.up && x > z.x && x < z.x + z.w && y > z.y - z.h && y < z.y + 20);
+      let fx = 0, fy = o.m * G * g, tq = 0;
+      if (lifted(o.x, o.y + o.h / 2)) fy -= o.m * (G * g + (o.vy > -230 ? 500 : -200)); // rising bubbles or hot air
       const breeze = (x) => { let a = 0; for (const z of this.winds) if (x > z.x && x < z.x + z.w) a += z.force * (0.65 + 0.35 * Math.sin(this.t * 1.4)); return a; };
       fx += breeze(o.x) * o.m;
       for (const p of this.players) {
@@ -198,7 +215,7 @@
         p.gWas = inp.g; p.tired = Math.max(0, (p.tired || 0) - DT);
 
         const push = ((inp.r ? 1 : 0) - (inp.l ? 1 : 0)) * (inp.s || 1), belt = p.ground ? p.carry || 0 : 0;
-        const want = push * RUN + belt, rel = p.vx - belt;
+        const want = push * RUN * this.run * (p.slow && p.ground ? 0.55 : 1) + belt, rel = p.vx - belt;
         // Standing still while holding on, you get pulled along instead of digging your heels in.
         const towed = !push && p.grip >= 0 && this.players.some((q) => q !== p && q.pushing);
         const rate = !p.ground ? (push ? AIR : 600) : towed ? DRAGGED : !push ? STOP : rel * push < 0 ? TURN : START;
@@ -211,7 +228,7 @@
 
         p.early = inp.j && !p.jWas ? EARLY : (p.early || 0) - DT;
         p.coyote = p.ground ? COYOTE : (p.coyote || 0) - DT;
-        if (p.early > 0 && p.coyote > 0) { p.vy = -JUMP; p.hold = JUMP_HOLD; p.coyote = p.early = 0; p.ground = false; p.rising = true; this.emit('jump', p.x, p.y, 0, p.i); }
+        if (p.early > 0 && p.coyote > 0) { p.vy = -JUMP; p.hold = p.slow ? 0 : JUMP_HOLD; p.coyote = p.early = 0; p.ground = false; p.rising = true; this.emit('jump', p.x, p.y, 0, p.i); }
         // hanging in a gap: jump kicks you back up
         p.kick = (p.kick || 0) - DT;
         if (inp.j && !p.jWas && p.hang > 0.25 && p.kick <= 0 && this.players.some((q) => q.ground && q.grip >= 0)) { p.vy = -KICK; p.hold = 0.07; p.kick = 0.45; p.early = 0; this.emit('kick', p.x, p.y, 0, p.i); }
@@ -222,7 +239,9 @@
         if (p.vy >= 0 || p.ground) p.rising = false;
         const fall = p.ground || p.hang > 0.15 ? G : Math.abs(p.vy) < 90 && inp.j ? TOP_G : p.vy > 0 ? FALL_G : p.rising && !inp.j ? CUT_G : RISE_G;
         if (!p.ground) p.vx += breeze(p.x) * 0.6 * DT;
-        p.vy = Math.min(MAX_FALL, p.vy + fall * DT);
+        const up = lifted(p.x, p.y);
+        if (up) p.vy += (p.vy > -230 ? -500 : 200) * DT; else p.vy = Math.min(MAX_FALL * Math.sqrt(g), p.vy + fall * g * DT);
+        if (this.drag && !p.ground) p.vy *= 1 - this.drag * DT;
         if (p.grip >= 0) {
           p.ramp = Math.min(1, p.ramp + DT / 0.5);
           const a = this.anchor(p.grip);
@@ -234,7 +253,7 @@
           // The cargo feels the full pull; a jumping carrier feels less of it, so jumps stay snappy.
           p.vx += gx * DT; p.vy += gy * (p.rising && gy > 0 ? 0.45 : 1) * DT;
           fx -= gx; fy -= gy; tq -= a.rx * gy - a.ry * gx;
-          p.hang = p.ground ? Math.max(0, p.hang - DT * 3) : (dy < -1 ? p.hang + DT : p.hang);
+          p.hang = p.ground || up ? Math.max(0, p.hang - DT * 3) : (dy < -1 ? p.hang + DT : p.hang);
           if (p.hang > 0.5) p.hangTime += DT;
           if ((p.ramp === 1 && Math.hypot(dx, dy) > 72) || p.hang > HANG_LIMIT) {
             p.grip = -1; p.hang = 0; p.tired = 0.7; p.slips++; this.emit('slip', p.x, p.y - PH, 0, p.i);
@@ -251,22 +270,39 @@
         tq -= (off * 30 + o.va * 5) * o.I;
       }
       o.vx += fx / o.m * DT; o.vy += fy / o.m * DT; o.va += tq / o.I * DT;
-      o.va *= 1 - 0.9 * DT; o.vx *= 1 - 0.15 * DT;
+      o.va *= 1 - 0.9 * DT; o.vx *= 1 - (0.15 + this.drag) * DT; o.vy *= 1 - this.drag * DT;
       o.x += o.vx * DT; o.y += o.vy * DT; o.a += o.va * DT;
       this.cargoHits();
       for (const p of this.players) this.movePlayer(p);
       this.swingBalls();
+      for (const z of this.zones) if (this.hot(z)) {
+        if (o.x + o.w * 0.42 > z.x && o.x - o.w * 0.42 < z.x + z.w && o.y > z.y - z.h && o.y < z.y) this.damage(z.type === 'laser' ? 290 : 260, Math.max(z.x, Math.min(z.x + z.w, o.x)), o.y, 'burn');
+        if (z.type === 'fire') for (const p of this.players) if (p.ground && p.x > z.x - 8 && p.x < z.x + z.w + 8 && Math.abs(p.y - z.y) < 30) { p.vy = -330; p.ground = false; p.rising = false; this.emit('hop', p.x, p.y, 0, p.i); }
+      }
+      this.tapes.forEach((q, i) => {
+        if (this.got >> i & 1 || !this.players.some((p) => Math.hypot(p.x - q.x, p.y - PH / 2 - q.y) < 48)) return;
+        this.got |= 1 << i; this.health = Math.min(100, this.health + 15); this.emit('tape', q.x, q.y);
+      });
+      for (const q of this.portals) if (Math.abs(o.x - q.x) < 30 && o.y < q.y && o.y > q.y - 330) { // the whole team goes through together
+        const dx = q.tx - q.x, dy = q.ty - q.y; o.x += dx; o.y += dy;
+        for (const p of this.players) { p.x = q.tx + Math.max(-220, Math.min(220, p.x - q.x)); p.y = Math.min(p.y + dy, q.ty); }
+        this.emit('portal', q.tx, q.ty - 120);
+      }
+      let caught = false;
+      if (this.chaseSpeed) { // something is coming from behind; it never falls too far back
+        this.chase = Math.max(this.chase + this.chaseSpeed * DT, o.x - 1000); caught = o.x - o.w / 2 < this.chase;
+      }
 
-      for (const p of this.players) if (p.y > this.pit && p.grip < 0) {
-        const mate = this.players.find((q) => q !== p && q.ground);
+      for (const p of this.players) if ((p.y > this.pit || (this.chaseSpeed && p.x < this.chase)) && p.grip < 0) {
+        const mate = this.players.find((q) => q !== p && q.ground && q.y < this.pit);
         if (mate) {
           p.falls++; p.blame += 6; this.emit('fall', p.x, this.pit - 200, 0, p.i);
           Object.assign(p, { x: mate.x, y: mate.y - 130, vx: 0, vy: 0, ground: false });
         }
       }
-      if (o.y > this.pit || this.players.every((p) => p.y > this.pit)) {
-        this.drops++; this.emit('pit', o.x, this.pit - 450);
-        for (const p of this.players) if (p.y > this.pit - 450) p.falls++;
+      if (caught || o.y > this.pit || this.players.every((p) => p.y > this.pit)) {
+        this.drops++; this.emit('pit', o.x, this.brink);
+        for (const p of this.players) if (p.y > this.brink) p.falls++;
         this.hurt(18); if (this.state === 'play') this.spawn();
       }
       const next = this.checkpoints[this.check + 1];
@@ -290,7 +326,7 @@
       p.y += p.vy * DT; p.ground = false; p.carry = 0;
       for (const s of this.solids) if (hit(s)) {
         if (p.vy >= 0 && p.y - s.y < 16) { 
-          p.y = s.y; p.ice = !!s.ice; p.carry = s.vx || s.push || 0;
+          p.y = s.y; p.ice = !!s.ice; p.slow = !!s.slow; if (s.kind === 'sink') s.on = true; p.carry = s.vx || s.push || 0;
           if (s.kind === 'tile' && !s.c) { s.c = DT; this.emit('crack', s.x + s.w / 2, s.y); }
           if (s.kind === 'pad') { p.vy = -s.power; p.rising = false; p.coyote = p.hold = 0; this.emit('boing', p.x, p.y, 0, p.i); } else { p.vy = 0; p.ground = true; }
         }
@@ -304,10 +340,10 @@
     }
 
     // pushes the cargo out of a surface. nx,ny points away from the surface; depth is the overlap.
-    pushCargo(px, py, nx, ny, depth, svx, src) {
+    pushCargo(px, py, nx, ny, depth, svx, src, svy = 0) {
       const o = this.obj, rx = px - o.x, ry = py - o.y;
       o.x += nx * depth * 0.5; o.y += ny * depth * 0.5;
-      const vx = o.vx - o.va * ry - svx, vy = o.vy + o.va * rx, vn = vx * nx + vy * ny;
+      const vx = o.vx - o.va * ry - svx, vy = o.vy + o.va * rx - svy, vn = vx * nx + vy * ny;
       if (vn >= 0) return;
       const rn = rx * ny - ry * nx, k = 1 / o.m + rn * rn / o.I;
       const j = -(1 + (vn < -120 ? o.bounce : 0)) * vn / k;
@@ -344,19 +380,32 @@
       }
     }
 
+    // Everything that moves on a fixed path depends only on the time, so all computers agree on where it is.
+    ballAt(b, t) {
+      if (b.type === 'spin') { const a = b.a + t * b.speed; return [b.px + Math.sin(a) * b.len, b.py + Math.cos(a) * b.len]; }
+      if (b.type === 'fall') { const k = (t + b.ph) % b.period / b.period; return [b.px + (1 - k) * 160, b.py - 900 + k * 900]; }
+      if (b.type === 'roll') return [b.px + b.len * (1 - (t + b.ph) % b.period / b.period), b.py];
+      if (b.type === 'mine') return [b.px, b.py + Math.sin(t * b.speed) * 60];
+      if (b.type === 'ghost') return [b.px + Math.sin(t * b.speed) * b.len, b.py + Math.sin(t * b.speed * 2.3) * 60];
+      const a = b.amp * Math.sin(t * b.speed); return [b.px + Math.sin(a) * b.len, b.py + Math.cos(a) * b.len];
+    }
     swingBalls() {
       const o = this.obj;
       for (const b of this.balls) {
-        const a = b.amp * Math.sin(this.t * b.speed), va = b.amp * b.speed * Math.cos(this.t * b.speed);
-        b.x = b.px + Math.sin(a) * b.len; b.y = b.py + Math.cos(a) * b.len;
-        const bvx = Math.cos(a) * b.len * va;
+        const [x, y] = this.ballAt(b, this.t), [x0, y0] = this.ballAt(b, this.t - DT); b.x = x; b.y = y;
+        let bvx = (x - x0) / DT, bvy = (y - y0) / DT; if (Math.hypot(bvx, bvy) > 3000) bvx = bvy = 0; // jumped back to its start
+        if (!b.type) bvy = 0;
         const c = Math.cos(o.a), n = Math.sin(o.a), dx = b.x - o.x, dy = b.y - o.y;
         const lx = Math.max(-o.w / 2, Math.min(o.w / 2, dx * c + dy * n)), ly = Math.max(-o.h / 2, Math.min(o.h / 2, -dx * n + dy * c));
         const qx = o.x + lx * c - ly * n, qy = o.y + lx * n + ly * c, d = Math.hypot(qx - b.x, qy - b.y);
-        if (d < b.r && d > 0) this.pushCargo(qx, qy, (qx - b.x) / d, (qy - b.y) / d, b.r - d, bvx * 0.6, 'ball');
-        for (const p of this.players) {
+        if (d < b.r && d > 0) {
+          if (b.type === 'mine') { if (this.hitCool <= 0) { this.damage(430, qx, qy, 'boom'); o.vy -= 120; } }
+          else if (b.type === 'ghost') this.damage(260, qx, qy, 'boo'); // passes straight through
+          else this.pushCargo(qx, qy, (qx - b.x) / d, (qy - b.y) / d, b.r - d, bvx * (b.type ? 0.35 : 0.6), 'ball', bvy * 0.35);
+        }
+        if (b.type !== 'ghost' && b.type !== 'mine') for (const p of this.players) {
           const ex = p.x - b.x, ey = p.y - PH / 2 - b.y;
-          if (Math.hypot(ex, ey) < b.r + 18) p.vx = bvx * 0.6;
+          if (Math.hypot(ex, ey) < b.r + (b.type ? 12 : 18)) p.vx = b.type === 'fall' ? Math.sign(ex) * 160 : bvx * 0.6;
         }
       }
     }

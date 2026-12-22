@@ -1,6 +1,6 @@
 // All sound is made here in code: no audio files.
 const Snd = (() => {
-  let ac, fx, music, verb, duck, noiseBuf, vol = { music: 0.6, fx: 0.8 }, scene = 'menu', danger = 0, cargo = 'piano';
+  let ac, fx, music, verb, duck, noiseBuf, vol = { music: 0.6, fx: 0.8 }, scene = 'menu', danger = 0, cargo = 'piano', mood = null;
   const hz = (m) => 440 * 2 ** ((m - 69) / 12), R = Math.random, any = (a) => a[R() * a.length | 0];
 
   function start() {
@@ -65,6 +65,14 @@ const Snd = (() => {
     boing(w = 0) { tone(130 * voice[w], 0.28, { type: 'triangle', v: 0.3, to: 520 * voice[w] }); tone(65, 0.12, { v: 0.3, to: 120 }); },
     crack() { for (let i = 0; i < 4; i++) noise(0.04, { v: 0.22, f: 900 + R() * 1200, q: 3, at: later(i * 0.05 + R() * 0.03) }); },
     gust() { noise(1.6, { v: 0.12, f: 260, to: 620, q: 0.9, a: 0.7 }); },
+    burn() { noise(0.35, { v: 0.35, f: 700, to: 2600, q: 0.7 }); tone(140, 0.25, { type: 'sawtooth', v: 0.1, to: 60, lp: 700 }); },
+    zap() { tone(1400, 0.2, { type: 'sawtooth', v: 0.12, to: 180, lp: 3500 }); noise(0.12, { v: 0.2, f: 5200, q: 2 }); },
+    boom() { noise(0.7, { v: 0.6, f: 900, to: 90 }); tone(90, 0.6, { v: 0.6, to: 30 }); },
+    boo() { for (const d of [1, 1.02]) tone(420 * d, 0.7, { v: 0.14, to: 210 * d, a: 0.12 }); },
+    flame(v = 1) { noise(1.1, { v: 0.2 * v, f: 380, to: 900, q: 0.6, a: 0.15 }); },
+    hum(v = 1) { tone(110, 1.2, { type: 'sawtooth', v: 0.07 * v, lp: 900, a: 0.03 }); tone(1760, 0.12, { v: 0.05 * v }); },
+    warp() { for (let i = 0; i < 7; i++) tone(260 * 1.26 ** i, 0.25, { type: 'triangle', v: 0.13, to: 520 * 1.26 ** i, at: later(i * 0.045) }); noise(0.7, { v: 0.16, f: 300, to: 4200, q: 1.5, a: 0.2 }); },
+    tape() { noise(0.22, { v: 0.3, f: 1800, to: 3800, q: 3 }); [72, 79, 88].forEach((m, i) => marimba(m, 0.22, later(0.12 + i * 0.07), fx)); },
     check() { [76, 79, 84].forEach((m, i) => marimba(m, 0.24, later(i * 0.09), fx)); },
     ball() { tone(180, 0.6, { type: 'triangle', v: 0.25, to: 170 }); tone(431, 0.5, { v: 0.12 }); tone(1130, 0.3, { v: 0.05 }); },
     whoosh(v = 0.1) { noise(0.5, { v, f: 180, to: 520, q: 1.2, a: 0.2 }); },
@@ -81,18 +89,22 @@ const Snd = (() => {
   const BARS = [[48, [64, 67, 72]], [45, [61, 67, 69]], [50, [65, 69, 72]], [43, [65, 67, 71]], [48, [64, 67, 72]], [41, [65, 69, 72]], [50, [66, 69, 72]], [43, [65, 71, 74]]];
   const TUNE = [76, 0, 79, 0, 76, 0, 72, 0, 73, 0, 76, 0, 81, 0, 79, 0, 77, 0, 74, 0, 77, 81, 0, 0, 79, 0, 77, 0, 74, 0, 71, 0,
     72, 0, 76, 0, 79, 0, 84, 0, 81, 0, 77, 0, 81, 0, 84, 0, 78, 0, 81, 0, 78, 74, 0, 0, 79, 0, 0, 71, 74, 77, 0, 0];
+  // Each dimension bends the same tune: other key, major or minor, speed, sound and how muffled it is.
+  const MOODS = { city: {}, hell: { shift: -5, minor: 1, speed: 1.06, lead: 'sawtooth' }, space: { shift: 2, speed: 0.84, lead: 'sine', echo: 1 }, sea: { shift: -3, speed: 0.8, cut: 1500, echo: 1 }, candy: { shift: 5, speed: 1.12 }, dream: { shift: -2, minor: 1, speed: 0.8, lead: 'triangle', echo: 1 } };
+  const M = () => MOODS[mood] || MOODS.city, FLAT = { 4: 1, 9: 1, 11: 1 };
+  const key = (m) => (m ? m - (M().minor && FLAT[m % 12] ? 1 : 0) + (M().shift || 0) : 0);
   let next = 0, beat = 0;
   function marimba(m, v, at, out) { tone(hz(m), 0.45, { v, at, out }); tone(hz(m) * 3.98, 0.09, { v: v * 0.35, at, out }); }
   function play() {
     if (!ac || ac.state !== 'running') return;
     if (next < ac.currentTime - 0.3) next = ac.currentTime + 0.05;
-    const busy = scene === 'play', e8 = 60 / (busy ? 122 + danger * 26 : 100) / 2;
+    const busy = scene === 'play', e8 = 60 / ((busy ? 122 + danger * 26 : 100) * (M().speed || 1)) / 2;
     while (next < ac.currentTime + 0.15) {
-      const i = beat % 64, [bass, ch] = BARS[i >> 3], s = i % 8, round = Math.floor(beat / 64) % 4, at = next + (i % 2 ? e8 * 0.22 : 0), out = music;
+      const i = beat % 64, bar = BARS[i >> 3], bass = key(bar[0]), ch = bar[1].map(key), s = i % 8, round = Math.floor(beat / 64) % 4, at = next + (i % 2 ? e8 * 0.22 : 0), out = music;
       if (scene !== 'end') {
         if (s === 0 || s === 4) { tone(hz(s ? bass + 7 - (bass > 45 ? 12 : 0) : bass), 0.32, { type: 'triangle', v: 0.42, at, out }); }
         if (s === 2 || s === 6) for (const m of ch) tone(hz(m), 0.11, { type: 'triangle', v: 0.09, at, out });
-        const m = TUNE[i]; if (m && (busy ? round !== 2 : round % 2 === 0 || s % 4 === 0)) marimba(m, 0.17, at, out);
+        const m = key(TUNE[i]); if (m && M().lead) { if (busy ? round !== 2 : round % 2 === 0) for (const k of M().echo ? [0, 1, 2] : [0]) tone(hz(m), 0.4, { type: M().lead, v: (M().lead === 'sawtooth' ? 0.06 : 0.13) / (1 + k * 1.6), at: at + k * e8 * 1.5, out, lp: 1800 }); } else if (m && (busy ? round !== 2 : round % 2 === 0 || s % 4 === 0)) marimba(m, 0.17, at, out);
         if (busy && round === 3 && m) tone(hz(m - 12), 0.2, { type: 'square', v: 0.035, at, out, lp: 1500 });
         if (busy) { noise(0.03, { v: i % 2 ? 0.035 : 0.06, f: 7500, type: 'highpass', at, out }); if (s === 0) tone(110, 0.1, { v: 0.4, to: 45, at, out }); if (s === 4) noise(0.09, { v: 0.12, f: 1900, at, out }); }
         if (busy && danger > 0.4) tone(hz(ch[i % 3] + 12), 0.08, { type: 'sawtooth', v: 0.05 * danger, at, out, lp: 2600 });
@@ -103,6 +115,7 @@ const Snd = (() => {
   return {
     start, setVol, sfx, hit,
     set scene(s) { if (s === 'play' && scene !== 'play') beat = 0; scene = s; }, set danger(d) { danger = d; }, set cargo(c) { cargo = c; },
-    muffle(on) { if (ac) duck.frequency.setTargetAtTime(on ? 500 : 18000, ac.currentTime, 0.12); },
+    set world(w) { if (w === mood) return; mood = w; if (ac) duck.frequency.setTargetAtTime(M().cut || 18000, ac.currentTime, 0.3); },
+    muffle(on) { if (ac) duck.frequency.setTargetAtTime(on ? 500 : M().cut || 18000, ac.currentTime, 0.12); },
   };
 })();
