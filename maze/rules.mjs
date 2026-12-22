@@ -27,10 +27,11 @@ export const ENEMIES = {
 };
 export const RIFT = { name: 'Rift', cap: 3, count: 3, about: 'Opens when the Runner comes close and lets three Skitters through.' };
 export const WEAPONS = [
-  { id: 'arc', name: 'Arclight', about: 'Coil rifle. Hold to fire.', dmg: 13, rate: 0.105, mag: 32, spare: 128, reload: 1.6, spread: 0.016, pellets: 1, reach: 60, auto: true, kick: 0.011 },
-  { id: 'maul', name: 'Mauler', about: 'Eight-bolt scattergun. Best up close.', dmg: 11, rate: 0.78, mag: 6, spare: 24, reload: 2.1, spread: 0.075, pellets: 8, reach: 18, kick: 0.05 },
-  { id: 'needle', name: 'Needle', about: 'Rail pistol. One bolt goes through everything in line.', dmg: 78, rate: 0.95, mag: 4, spare: 16, reload: 1.9, spread: 0, pellets: 1, reach: 90, through: true, kick: 0.04 },
+  { id: 'arc', name: 'Arclight', about: 'Coil rifle. Hold to fire.', dmg: 13, rate: 0.105, mag: 32, spare: 128, reload: 1.6, spread: 0.016, pellets: 1, reach: 60, auto: true, kick: 0.011, sight: 0.17, steady: 0.2 },
+  { id: 'maul', name: 'Mauler', about: 'Eight-bolt scattergun. Best up close.', dmg: 11, rate: 0.78, mag: 6, spare: 24, reload: 2.1, spread: 0.075, pellets: 8, reach: 18, kick: 0.05, sight: 0.2, steady: 0.62 },
+  { id: 'needle', name: 'Needle', about: 'Rail pistol. One bolt goes through everything in line.', dmg: 78, rate: 0.95, mag: 4, spare: 16, reload: 1.9, spread: 0, pellets: 1, reach: 90, through: true, kick: 0.04, sight: 0.24, steady: 1 },
 ];
+// sight: seconds to bring the weapon up to the eye; steady: how much of the spread is left once it is there
 export const SIZES = { small: 9, medium: 12, large: 15 };
 export const THEMES = ['monolith', 'temple', 'neon', 'garden', 'frost', 'inferno'];
 export const OPTIONS = { // what the host can choose
@@ -135,7 +136,7 @@ export class Sim {
     const [k, i] = edge(maze, maze.exit.x, maze.exit.z, maze.exit.d); this.door = k + ',' + i;
     this.enemies = maze.things.filter((t) => ENEMIES[t.k]).map((t) => this.make(t.k, mid(t.x), mid(t.z), t.d));
     this.items = this.scatter(); this.drops = [];
-    this.p = { hp: 100, lives: set.lives, stamina: 1, w: 0, ammo: WEAPONS.map((w) => [w.mag, w.spare]), cool: 0, reload: 0, hold: 0, slow: 0, blade: 0, bloom: 0, in: {}, step: 0, safe: 0 };
+    this.p = { hp: 100, lives: set.lives, stamina: 1, w: 0, ammo: WEAPONS.map((w) => [w.mag, w.spare]), cool: 0, reload: 0, hold: 0, slow: 0, blade: 0, bloom: 0, aim: 0, in: {}, step: 0, safe: 0 };
     this.back = { ...maze.start }; this.toStart();
   }
   make(k, x, z, d = 0) { const e = ENEMIES[k]; return { id: this.nextId++, k, x, z, hp: e.hp, yaw: Math.atan2(DIRS[d][0], DIRS[d][1]), d, hunt: 0, wind: 0, wait: 0.6, stun: 0, hurt: 0, walk: 0 }; }
@@ -207,7 +208,7 @@ export class Sim {
   fire() {
     const p = this.p, w = WEAPONS[p.w]; if (p.cool > 0 || p.reload > 0 || p.blade > 0) return;
     if (!p.ammo[p.w][0]) { this.reload(); if (!p.reload) { this.emit('dry', p.x, p.z); p.cool = 0.35; } return; }
-    p.ammo[p.w][0]--; p.cool = w.rate; const ends = [], spread = w.spread * (1 + p.bloom) * (Math.hypot(p.vx, p.vz) > 6 ? 1.6 : 1);
+    p.ammo[p.w][0]--; p.cool = w.rate; const ends = [], spread = w.spread * (1 + p.bloom) * (1 - (p.aim || 0) * (1 - w.steady)) * (Math.hypot(p.vx, p.vz) > 6 ? 1.6 : 1);
     for (let i = 0; i < w.pellets; i++) {
       const yaw = p.yaw + (this.r() - 0.5) * 2 * spread, pitch = p.pitch + (this.r() - 0.5) * 2 * spread, dx = -Math.sin(yaw), dz = -Math.cos(yaw), c = Math.cos(pitch), up = Math.sin(pitch), eye = p.y + 1.62;
       let far = this.ray(p.x, p.z, dx, dz, w.reach) / Math.max(0.05, c); if (up < 0) far = Math.min(far, -eye / up);
@@ -256,9 +257,10 @@ export class Sim {
     // --- the Runner
     for (const k of ['cool', 'blade', 'safe', 'slow']) p[k] = Math.max(0, p[k] - DT); p.bloom = Math.max(0, p.bloom - DT * 2.4);
     if (p.reload > 0 && (p.reload -= DT) <= 0) { const w = WEAPONS[p.w], a = p.ammo[p.w], k = Math.min(w.mag - a[0], a[1]); a[0] += k; a[1] -= k; p.reload = 0; }
-    if (Number.isInteger(i.w) && i.w !== p.w && WEAPONS[i.w]) { p.w = i.w; p.reload = 0; p.cool = 0.32; this.emit('swap', p.x, p.z, p.w); }
+    if (Number.isInteger(i.w) && i.w !== p.w && WEAPONS[i.w]) { p.w = i.w; p.reload = 0; p.cool = 0.32; p.aim = 0; this.emit('swap', p.x, p.z, p.w); }
     let fx = i.x || 0, fz = i.z || 0; const l = Math.hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; }
-    const dash = i.run && l > 0.2 && fz < 0.3 && p.stamina > 0 && !p.slow && !p.tired, speed = (dash ? 7.7 : 5.1) * (p.slow ? 0.42 : 1); p.dash = dash;
+    const up = i.aim && !p.reload && !p.blade ? 1 : -1; p.aim = clamp((p.aim || 0) + up * DT / WEAPONS[p.w].sight, 0, 1);
+    const dash = i.run && !i.aim && l > 0.2 && fz < 0.3 && p.stamina > 0 && !p.slow && !p.tired, speed = (dash ? 7.7 : 5.1 - p.aim * 1.7) * (p.slow ? 0.42 : 1); p.dash = dash;
     p.stamina = clamp(p.stamina + (dash ? -DT / 4.5 : DT / 5), 0, 1); if (p.stamina <= 0) p.tired = true; if (p.stamina > 0.25) p.tired = false;
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw), wx = (fx * c + fz * s) * speed, wz = (-fx * s + fz * c) * speed, k = 1 - Math.exp(-(p.y > 0 ? 3.5 : l ? 14 : 18) * DT);
     p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k; p.x += p.vx * DT; p.z += p.vz * DT;
