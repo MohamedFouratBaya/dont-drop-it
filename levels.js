@@ -87,10 +87,71 @@
     { world: 'dream', name: 'The clocktower', map: [R(1700, 640, spin(1150, 340, 150, 1.4)), gap(12), hoist(330, 640, 430, 0.65), gap(12), R(1000, 430, spin(500, 340, 160, -1.6)), gap(80), blink(340, 420), gap(80), R(700, 420, tape(350)), wheel(320, 210, 3, 0.5), R(900, 420, ghost(450)), gap(80), blink(340, 410, 1.5), gap(80), R(1300, 400, spin(450, 340, 150, 1.8))] },
     { world: 'dream', name: "Don't look back", dark: true, chase: 100, map: [R(1500, 600, crate(1000, 140, 45)), gap(100), R(900, 590, ghost(450)), gap(80), plat(320, 580), gap(80), plat(320, 560), gap(80), R(1300, 560, crate(500, 140, 45), tape(720)), warp(1200), R(1300, 760, ghost(800)), gap(70), tile(320, 750), gap(70), R(900, 740, spin(450)), gap(100), R(1500, 730, crate(420, 140, 45))] },
   ];
-  for (const l of LIST) { l.world ??= 'city'; l.look ??= l.world; }
+  // Seconds to beat for the time goal: a little slower than a good computer crew.
+  const PAR = [11, 14, 14, 27, 16, 23, 17, 18, 26, 19, 46, 27, 24, 28, 40, 19, 25, 27, 46, 29, 24, 28, 28, 29, 41, 26, 50, 27, 30, 39, 25, 27, 32, 36, 39, 24, 23, 30, 36, 28];
+  LIST.forEach((l, i) => { l.world ??= 'city'; l.look ??= l.world; l.par = PAR[i]; });
+
+  // ---------- endless mode: courses put together from a number, so every computer builds the same one ----------
+  const TWISTS = {
+    moon: ['Moon gravity', 'Everything falls slower'], ice: ['Freshly mopped', 'Every roof is slippery'], gale: ['Windy day', 'It never stops blowing'], rush: ['Rush hour', 'Something is right behind you'],
+    dark: ['Power cut', 'Hope you like the dark'], heavy: ['Extra heavy', 'Someone packed rocks'], wide: ['Extra large', 'The cargo grew'],
+  };
+  const GEN = 100000, stageId = (seed, stage) => GEN + (seed % 9000) * 100 + Math.min(99, stage), made = new Map();
+  function course(id) {
+    const stage = (id - GEN) % 100 || 1, seed = (id - GEN) / 100 | 0;
+    const dice = (s) => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const r = dice(seed * 131 + stage * 7919), int = (a, b) => a + Math.floor(r() * (b - a + 1)), any = (a) => a[Math.floor(r() * a.length)];
+    const mix = dice(seed), rest = Object.keys(WORLDS).slice(1); for (let i = rest.length - 1; i > 0; i--) { const k = Math.floor(mix() * (i + 1)); [rest[i], rest[k]] = [rest[k], rest[i]]; }
+    const world = ['city', ...rest][(stage - 1) % 6], G = { city: [80, 105], hell: [70, 92], space: [140, 175], sea: [140, 168], candy: [80, 105], dream: [75, 98] }[world], g = () => gap(int(...G)), floaty = world === 'space' || world === 'sea';
+    let y = 600, icy = false; const map = [R(1300, y)], bits = 3 + Math.min(4, stage >> 1), tapeAt = int(0, bits - 1);
+    const cross = { // ways to the next building
+      gap: () => { map.push(g()); y += any([-20, -10, 0, 10, 20]); }, down: () => { map.push(g()); y += 90; },
+      plats: () => { map.push(g(), plat(340, y - 10), g(), plat(340, y - 20), g()); y -= 20; },
+      tiles: () => { const k = floaty ? 105 : 60; map.push(gap(k), tile(310, y), gap(k), tile(310, y), gap(k)); },
+      sinks: () => map.push(gap(60), sink(330, y), gap(60), sink(330, y), gap(60)), blinks: () => map.push(gap(70), blink(340, y), gap(70), plat(320, y), gap(70), blink(340, y, 1.5), gap(70)),
+      lift: () => map.push(floaty ? lift(400, 600, 0.6) : lift(360, 540, 0.65)), up: () => { map.push(gap(12), hoist(340, y, y - 170, 0.65), gap(12)); y -= 170; },
+      warp: () => { map.push(warp(1300)); y = int(40, 62) * 10; },
+    };
+    const extra = { city: ['tiles', 'plats'], hell: ['sinks', 'sinks', 'plats'], space: ['warp', 'plats'], sea: ['plats', 'tiles'], candy: ['sinks', 'plats', 'tiles'], dream: ['blinks', 'blinks', 'warp'] }[world];
+    const things = { // obstacles, by world
+      city: [(x) => crate(x, 130, 45), (x) => ball(x, 405, 0.9, 1.6), (x) => sign(x - 100, 300, 230), (x) => belt(x - 150, 340, any([-140, 140])), (x) => wind(x - 230, 480, any([-850, 850]))],
+      hell: [(x) => fire(x, 80, 4.4, 1.3, int(0, 4)), (x) => meteor(x, 3.4, int(0, 3)), (x) => spin(x, 340, 150, any([-1.5, 1.5])), (x) => crate(x, 130, 40)],
+      space: [(x) => laser(x, 36, 4.2, 1.4, int(0, 4)), (x) => crate(x, 130, 80), (x) => meteor(x, 3.6, int(0, 3))],
+      sea: [(x) => mine(x, 285, 1.4), (x) => wind(x - 230, 480, any([-450, 450])), (x) => crate(x, 140, 70)],
+      candy: [(x) => pad(x - 120, 240, 540), (x) => crate(x, 140, 45), (x) => tape(x, 150), (x) => spin(x, 340, 140, 1.3)],
+      dream: [(x) => ghost(x, 245, 240, 0.9), (x) => crate(x, 140, 45), (x) => spin(x, 340, 150, any([-1.4, 1.4]))],
+    }[world];
+    for (let i = 0; i < bits; i++) {
+      const ways = ['gap', 'lift', ...extra, ...extra]; if (y > 520) ways.push('up', 'up'); if (y < 540) ways.push('down', 'down');
+      cross[any(ways)](); const w = int(11, 15) * 100, items = [], slots = w > 1300 ? [430, 900] : [int(43, 60) * 10];
+      for (const x of slots) if (r() < 0.55 + stage * 0.07) items.push(any(things)(x));
+      if (i === tapeAt) items.push(tape(w - 260));
+      if (world === 'candy' && r() < 0.2) items.push(GOO); if (world === 'city' && r() < 0.15) items.push(ICE);
+      map.push(R(w, y, ...items));
+    }
+    map.push(g(), R(1300, y));
+    let twist = stage > 1 && r() < 0.65 ? any(Object.keys(TWISTS)) : ''; if (floaty && twist === 'moon') twist = 'heavy';
+    return { name: 'Delivery ' + stage, world, look: world === 'city' ? any(['day', 'dusk', 'storm', 'night']) : world, map, twist, stage, dark: twist === 'dark', chase: twist === 'rush' ? 90 : 0 };
+  }
+  function info(id) {
+    if (!(id >= GEN && id < GEN + 900000)) return LIST[id];
+    if (!made.has(id)) { if (made.size > 20) made.clear(); made.set(id, course(id)); }
+    return made.get(id);
+  }
+
+  // Coins: rows along the roofs, and now and then a gem down in a gap for someone brave enough to hang there.
+  function coins(out) {
+    const list = [], roofs = out.solids.filter((s) => s.kind === 'roof'); let k = 0;
+    for (const s of roofs) for (let x = Math.max(s.x + 170, 560); x < Math.min(s.x + s.w - 170, out.goal - 150); x += 640, k++) for (let i = 0; i < 3; i++) {
+      const at = x + i * 62, top = Math.min(s.y, ...out.solids.filter((q) => ['crate', 'pad', 'belt'].includes(q.kind) && at > q.x - 20 && at < q.x + q.w + 20).map((q) => q.y));
+      if (at < s.x + s.w - 60) list.push({ x: at, y: top - (k % 3 === 1 ? 135 + (i === 1 ? 22 : 0) : 42) });
+    }
+    let n = 0; for (let i = 1; i < roofs.length; i++) { const a = roofs[i - 1], b = roofs[i], w = b.x - a.x - a.w; if (w > 60 && w < 200 && n++ % 2 === 0) list.push({ x: a.x + a.w + w / 2, y: Math.max(a.y, b.y) + 62, gem: true }); }
+    return list.sort((a, b) => a.x - b.x);
+  }
 
   function make(id) {
-    const L = LIST[id] || LIST[0], K = WORLDS[L.world], out = { solids: [], balls: [], winds: [], zones: [], portals: [], tapes: [], checkpoints: [150], look: L.look, world: L.world, dark: !!L.dark, chaseSpeed: L.chase || 0, grav: K.grav, drag: K.drag || 0, run: K.run || 1, reach: K.reach };
+    const L = info(id) || LIST[0], K = WORLDS[L.world], out = { solids: [], balls: [], winds: [], zones: [], portals: [], tapes: [], checkpoints: [150], look: L.look, world: L.world, twist: L.twist || '', dark: !!L.dark, chaseSpeed: L.chase || 0, grav: K.grav * (L.twist === 'moon' ? 0.65 : 1), drag: K.drag || 0, run: K.run || 1, reach: K.reach };
     let from = null, x = -400, prev = 600, low = 0, end = 0;
     L.map.forEach((s, n) => {
       if (s.t === 'gap') { x += s.w; return; }
@@ -108,7 +169,8 @@
       }
       if (s.t === 'warp') { from = { x: x - 250, y: prev }; x += s.w; return; }
       const has = (t) => s.items.some((i) => i.t === t);
-      out.solids.push({ kind: 'roof', x, y: s.y, w: s.w, h: K.thick || 1100, ice: has('ice'), slow: has('goo') });
+      out.solids.push({ kind: 'roof', x, y: s.y, w: s.w, h: K.thick || 1100, ice: has('ice') || L.twist === 'ice', slow: has('goo') });
+      if (L.twist === 'gale' && n) out.winds.push({ x, w: s.w, y: s.y, force: L.stage % 2 ? 420 : -420 });
       if (from) { out.portals.push({ ...from, tx: x + 330, ty: s.y }); from = null; }
       if (n && s.w >= 500 && L.map[n - 1].t !== 'roof') out.checkpoints.push(x + (L.map[n - 1].t === 'warp' ? 330 : 100));
       for (const i of s.items) {
@@ -132,7 +194,8 @@
       }
       x += s.w; prev = s.y; low = Math.max(low, s.y); end = s.y;
     });
-    return Object.assign(out, { goal: x - 440, goalY: end, pit: low + K.deep, brink: low + Math.max(100, K.deep - 450) });
+    Object.assign(out, { goal: x - 440, goalY: end, pit: low + K.deep, brink: low + Math.max(100, K.deep - 450) });
+    out.coins = coins(out); return out;
   }
-  return { LIST, WORLDS, make };
+  return { LIST, WORLDS, TWISTS, info, stageId, make };
 });

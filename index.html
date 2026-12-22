@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Don't drop it</title>
-<meta name="claude:search" content="A co-op physics platform game played in the browser, alone with a computer partner or online with up to four people in a room joined by a four-letter code. Movers with outfits, hats and accessories you choose carry one of nine awkward things, such as a piano, a sleeping bear, a fish tank or a nervous cow, to a truck across forty levels in six worlds: a city, hell, space, the deep sea, candy land and a nightmare, all using WASD and space, and earn up to three stars on each. It ends with a blame report. Bright turquoise sky, plum buildings and yellow lettering. Also known as a carrying game or party game.">
+<meta name="claude:search" content="A co-op physics platform game played in the browser, alone with a computer partner, with two to four people sharing one keyboard, or online with up to four people in a room joined by a four-letter code. Movers with outfits, hats and accessories you choose carry one of nine awkward things, such as a piano, a sleeping bear, a fish tank or a nervous cow, to a truck across forty levels in six worlds: a city, hell, space, the deep sea, candy land and a nightmare, all using WASD and space, and earn up to three stars on each. An endless mode strings together random courses with upgrades between them, and coins buy hats and outfits in a shop. It ends with a blame report. Bright turquoise sky, plum buildings and yellow lettering. Also known as a carrying game or party game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@500;700&display=swap">
 <style>
@@ -78,10 +78,24 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
 #blame div>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #blame b{display:block;height:20px;border-radius:5px}
 #blame span:last-child{text-align:right}
-#touch{position:fixed;inset:auto 12px 14px;display:none;justify-content:space-between;pointer-events:none}
-#touch div{display:flex;gap:10px;align-items:end}
+#touch{position:fixed;inset:64px 12px 14px;display:none;pointer-events:none}
+#touch div{position:absolute;display:flex;gap:10px}
+#touch.many button{width:54px;height:54px;font-size:12px;border:4px solid var(--c)}
+#purse{display:flex;gap:6px;align-items:center;font:400 18px/1 "Bowlby One",Impact,sans-serif;color:#fff;background:var(--plum);border-radius:10px;padding:0 11px;height:34px;white-space:nowrap}
+#purse i,.coin{width:16px;height:16px;border-radius:50%;background:var(--sun);box-shadow:inset 0 0 0 3px #d99a12;display:inline-block;flex:none}
+.coin{vertical-align:-2px;margin-right:4px}
+#crew{display:grid;gap:10px}#hands{display:grid;gap:8px}
+.hand{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;background:#ffffff1a;border-radius:10px;padding:6px 10px}
+.hand canvas{width:40px;height:44px}.hand b{display:block;font-size:14px}.hand .look{min-height:32px;padding:4px 10px;font-size:13px}
+.hand .ks{display:grid;grid-template-columns:repeat(3,44px);gap:3px}.hand .ks button{min-height:30px;padding:2px;font-size:13px;border-radius:7px;line-height:1.05;overflow:hidden}.hand .ks button:first-child{grid-column:2}.hand .ks button:nth-child(2){grid-column:1}
+#kText{font-size:14px}
+.kinds{margin-bottom:12px}.goals{display:grid;gap:4px;margin:10px 0 0;font-size:14px}.goals span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:4px;background:#ffffff2e;margin-right:8px;vertical-align:-2px}.goals .done{color:var(--sun);font-weight:700}.goals .done::before{background:var(--sun)}
+.levels .all{box-shadow:inset 0 0 0 3px #d99a12}
+#ePerks>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#ePerks button{display:grid;gap:5px;align-content:start;text-align:left;padding:12px 10px}#ePerks small{font-weight:500;font-size:13px;line-height:1.25}
+#items button{position:relative}#items .cost{position:absolute;inset:auto 2px 2px;background:var(--plum);color:#fff;border-radius:6px;font-size:11px;padding:2px 0}#items .cost+canvas,#items .locked canvas{opacity:.75}
 #touch button{pointer-events:auto;width:68px;height:68px;border-radius:50%;padding:0;opacity:.88;touch-action:none;user-select:none;-webkit-user-select:none}
-@media(pointer:coarse){#touch.on{display:flex}}
+@media(pointer:coarse){#touch.on{display:block}}
+@media(max-width:560px){#hud{gap:6px}#purse{font-size:14px;padding:0 7px}#clock{font-size:17px}}
 </style>
 </head>
 <body>
@@ -89,6 +103,7 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
 
 <div id="hud" hidden>
   <div id="cond" role="img" aria-label="Cargo condition"><div id="fill"></div><span id="pct">100% intact</span></div>
+  <div id="purse" role="img"><i></i><span></span></div>
   <div id="clock" class="big">0.0</div>
   <button id="bPause">Menu</button>
 </div>
@@ -97,16 +112,18 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
   <h1>Don't<br>drop it</h1>
   <nav>
     <button class="go" id="bSolo">Play solo</button>
+    <button id="bLocal">Same computer</button>
     <button id="bOnline">Play online</button>
-    <button id="bWear">Customize character</button>
+    <button id="bWear">Characters and shop</button>
     <div class="two"><button id="bHelp">How to play</button><button id="bSettings">Settings</button></div>
   </nav>
 </div></div>
 
 <div id="setup" class="sheet" hidden><div class="panel">
-  <h2>Play solo</h2>
-  <p>You take one end. A bot takes the other and follows your lead.</p>
-  <div><div class="worlds" role="group" aria-label="World"></div><span class="lab lname"></span><div class="levels" role="group" aria-label="Level"></div></div>
+  <h2 id="sTitle"></h2>
+  <p id="sText"></p>
+  <div id="crew"><div class="row" id="oCrew" role="group" aria-label="Number of players"></div><div id="hands"></div><p id="kText" role="status"></p></div>
+  <div class="pick"></div>
   <div><span class="lab">Cargo</span><div class="row cargo" role="group" aria-label="Cargo"></div></div>
   <div class="act"><button class="go" id="bGo">Start carrying</button><button class="back">Back</button></div>
 </div></div>
@@ -124,33 +141,37 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
 <div id="lobby" class="sheet" hidden><div class="panel">
   <div><span class="lab">Room code</span><div class="big" id="roomCode"></div></div>
   <div id="seats"></div>
-  <div><div class="worlds" role="group" aria-label="World"></div><span class="lab lname"></span><div class="levels" role="group" aria-label="Level"></div></div>
+  <div class="pick"></div>
   <div><span class="lab">Cargo</span><div class="row cargo" role="group" aria-label="Cargo"></div></div>
   <p id="lText" role="status"></p>
   <div class="act"><button class="go" id="bStart">Start carrying</button><button id="bCopy">Copy code</button><button id="bWear2">Change outfit</button><button id="bLeave">Leave</button></div>
 </div></div>
 
 <div id="wear" class="sheet" hidden><div class="panel">
-  <h2>Your character</h2>
+  <h2 id="wTitle"></h2>
   <div class="me"><canvas id="me" width="360" height="380" role="img" aria-label="Your character"></canvas><div>
     <div><span class="lab" id="lCol"></span><div class="dots" id="oCol" role="group" aria-label="Colour"></div></div>
     <div><span class="lab">Skin</span><div class="dots" id="oSkin" role="group" aria-label="Skin"></div></div>
   </div></div>
   <div><div class="row" id="oPart" role="group" aria-label="Part"></div></div>
   <div><span class="lab" id="lItem"></span><div id="items" role="group" aria-label="Items"></div></div>
-  <div class="act"><button class="go back">Done</button><button id="bRandom">Surprise me</button></div>
+  <p id="wText" role="status"></p>
+  <div class="act"><button class="go back">Done</button><button id="bBuy"></button><button id="bRandom">Surprise me</button></div>
 </div></div>
 
 <div id="help" class="sheet" hidden><div class="panel">
   <h2>How to play</h2>
   <p>Everyone holds one spot. Get the cargo over the rooftops to the yellow truck before it falls apart.</p>
   <div class="keys">
-    <div><kbd>A</kbd> <kbd>D</kbd></div><span>Move left and right</span>
+    <div><kbd>A</kbd> <kbd>D</kbd></div><span>Move left and right. Arrow keys work too</span>
     <div><kbd>W</kbd> <kbd>Space</kbd></div><span>Jump. Hold to go higher</span>
     <div><kbd>S</kbd></div><span>Let go, or grab again</span>
     <div><kbd>R</kbd></div><span>Back to the last flag, for 10% damage</span>
     <div><kbd>Esc</kbd></div><span>Menu</span>
   </div>
+  <p>On the same computer everyone gets their own keys. You can see and change them before you start.</p>
+  <p>In endless mode the same cargo goes through one random course after another, each harder than the last. Pick an upgrade after every delivery.</p>
+  <p>Coins buy things in the shop. Gems hang down in the gaps and are worth five. Each level also has three goals.</p>
   <p>Hanging in a gap? Tap jump to kick yourself up while a partner has their feet on the ground. You can't hang for long.</p>
   <p>Finish with 80% intact for three stars, or 45% for two. Pick up a roll of tape to repair 15%.</p>
   <p>Cargo misbehaves: the fish tank leaks when it tips, the washing machine shakes, the dino balloon catches the wind, fireworks go off when knocked, and the cow kicks.</p>
@@ -182,13 +203,15 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
   <h2 id="eTitle"></h2>
   <div id="eStars" role="img"></div>
   <p id="eText"></p>
+  <div id="eGoals"></div>
+  <div id="ePerks" hidden><span class="lab">Pick an upgrade to keep going</span><div role="group" aria-label="Upgrades"></div></div>
   <div><span class="lab">Who's to blame</span><div id="blame"></div></div>
   <div class="act"><button class="go" id="bAgain">Try again</button><button id="bRetry">Go again</button><button id="bMenu">Change level</button></div>
   <p id="eWait" hidden>Waiting for the host to start the next run.</p>
 </div></div>
 
 <div id="wait" role="status" hidden>Waiting for the host</div>
-<div id="touch"><div><button data-k="l">Left</button><button data-k="r">Right</button></div><div><button data-k="g">Grab</button><button data-k="j">Jump</button></div></div>
+<div id="touch"></div>
 
 <script>window.BUILD = '__BUILD__';</script>
 <script src="levels.js"></script>
@@ -200,27 +223,36 @@ kbd{font:700 15px/1 Figtree,system-ui,sans-serif;background:#fff;color:var(--plu
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const { Game, CARGO, DT, PW, PH, HANG_LIMIT } = Sim;
+const { Game, CARGO, PERKS, DT, PW, PH } = Sim;
 const COL = ['#e8402c', '#2d5fe0', '#ffd21f', '#f58ac0'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage off */ } } };
-const opt = { music: 60, fx: 80, shake: !calm, time: true, names: true, name: '', look: [] };
+const opt = { music: 60, fx: 80, shake: !calm, time: true, names: true, name: '', look: [], looks: [], keys: [] };
 try { const o = JSON.parse(store.get('ddi-settings')) || {}; for (const k in opt) if (typeof o[k] === typeof opt[k]) opt[k] = o[k]; } catch { /* keep defaults */ }
 const LV = Levels.LIST; let stars = {}; // level name -> best stars
 try { stars = JSON.parse(store.get('ddi-stars')) || {}; } catch { /* none yet */ }
+let goals = {}, wallet = 0, owned = []; // level name -> goals reached, as bits; coins; shop items bought
+try { goals = JSON.parse(store.get('ddi-goals')) || {}; wallet = Math.max(0, +store.get('ddi-coins') | 0); owned = JSON.parse(store.get('ddi-owned')) || []; } catch { /* none yet */ }
+const DEFAULT_KEYS = [['KeyA', 'KeyD', 'KeyW', 'KeyS'], ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], ['KeyJ', 'KeyL', 'KeyI', 'KeyK'], ['Numpad4', 'Numpad6', 'Numpad8', 'Numpad5']]; // left, right, jump, grab
+if (!Array.isArray(opt.keys) || opt.keys.length !== 4 || !opt.keys.every((a) => Array.isArray(a) && a.length === 4 && a.every((c) => typeof c === 'string')) || new Set(opt.keys.flat()).size !== 16) opt.keys = structuredClone(DEFAULT_KEYS);
+if (!Array.isArray(opt.looks)) opt.looks = []; if (!Array.isArray(owned)) owned = []; if (!Array.isArray(opt.look)) opt.look = [];
+const pay = (n) => { wallet += n; store.set('ddi-coins', wallet); };
+const has = (item) => !Style.PRICE[item] || owned.includes(item);
 const keep = () => store.set('ddi-settings', JSON.stringify(opt));
 
 const MENUS = ['home', 'setup', 'online', 'lobby', 'help', 'settings', 'wear'], SCREENS = [...MENUS, 'pause', 'end'];
+let crew = 0, endless = false, shift = null; // crew: people on this computer, 0 when solo or online. shift: how the endless run is going
 let mode = 'home', cargo = 'piano', level = Math.max(0, LV.findIndex((l) => !stars[l.name])), game, acc = 0, last = 0, endTimer = 0, shake = 0, was = 'play', net = null;
 let bits = [], notes = [];
 const inMenu = () => !net?.run && (MENUS.includes(mode) && !backTo);
 let backTo = ''; // set when settings was opened from the pause screen
 // Who wears what: you, your friends online, or a ready-made look for bots and the menu.
 const EXTRAS = [[0, 0, 0, 0, 0, 0], [1, 2, 3, 0, 2, 0], [2, 3, 8, 4, 0, 0], [3, 1, 14, 0, 7, 0]];
-const lookOf = (i) => (net?.run ? net.seats[i]?.look : i === 0 ? myLook() : null) || Style.unpack(EXTRAS[i] || [i]);
+const lookOf = (i) => (net?.run ? net.seats[i]?.look : i === 0 ? myLook() : crew ? lookFor(i) : null) || Style.unpack(EXTRAS[i] || [i]);
 const myLook = () => Style.unpack(opt.look, net && !net.host ? Math.max(0, net.slot) : 0);
+const lookFor = (i) => (i ? Style.unpack(opt.looks[i] || EXTRAS[i], i) : myLook()); // people sharing this computer
 const colOf = (i) => Style.COLORS[lookOf(i).color][1];
-const nameOf = (i) => (net?.run && net.seats[i]?.name) || (i === 0 && !net && opt.name && opt.name !== 'Mover' ? opt.name : Style.COLORS[lookOf(i).color][0]);
+const nameOf = (i) => (crew && !net ? 'Player ' + (i + 1) : '') || (net?.run && net.seats[i]?.name) || (i === 0 && !net && opt.name && opt.name !== 'Mover' ? opt.name : Style.COLORS[lookOf(i).color][0]);
 const cam = { x: 0, y: 0 };
 
 // ---------- effects ----------
@@ -263,6 +295,8 @@ function handle(e) {
   if (e.type === 'bang') { burst(e.x, e.y - 40, 42, ['#e8402c', '#ffd21f', '#59c8ff', '#8ff0a8', '#fff'], 560); shake = 14; }
   if (e.type === 'hop') { bump(e.who, 8); snd('kick', e.who); say('Ow!', e.x, e.y - 70, colOf(e.who), 24); }
   if (e.type === 'tape') { snd('tape'); burst(e.x, e.y, 16, ['#fff', '#b9c2cc', '#ffe27a'], 240); say('+15%', e.x, e.y - 40, '#8ff0a8', 34); }
+  if (e.type === 'coin') { snd('coin'); burst(e.x, e.y, 4, ['#ffd21f', '#fff3b0'], 130); }
+  if (e.type === 'gem') { snd('gem'); burst(e.x, e.y, 18, ['#59e0ff', '#fff', '#b8f6ff'], 260); say('+5', e.x, e.y - 40, '#8ff0ff', 32); }
   if (e.type === 'portal') { snd('warp'); burst(e.x, e.y, 34, ['#8a5bff', '#e0c9ff', '#ff9b3d'], 420); camera(true); }
   if (e.type === 'boing') { bump(e.who, 9); snd('boing', e.who); }
   if (e.type === 'crack') { snd('crack'); burst(e.x, e.y + 14, 8, ['#c9b7a4', '#8f7c6d'], 120); }
@@ -416,7 +450,7 @@ function drawPlayer(p, t, l = lookOf(p.i)) {
   if (panic) { box('#2b1a22', ex - 3, -35, 6, 5, 3); for (const s of [-1, 1]) disc('#d8fbff', s * 18, -50 + (t * 40 + s * 8) % 18, 3); }
   line(skin, 7, [9, -26 - bob], [hx + 15, hy]);
   g.restore();
-  if (p.hang > 0.3) { const k = 1 - p.hang / HANG_LIMIT; box('#36213f', p.x - 22, p.y + 8, 44, 9, 4); box(k > 0.4 ? '#fff' : '#e8402c', p.x - 20, p.y + 10, 40 * Math.max(0, k), 5, 2); }
+  if (p.hang > 0.3) { const k = 1 - p.hang / (game.hangLimit || 3); box('#36213f', p.x - 22, p.y + 8, 44, 9, 4); box(k > 0.4 ? '#fff' : '#e8402c', p.x - 20, p.y + 10, 40 * Math.max(0, k), 5, 2); }
 }
 function draw(t) {
   g.setTransform(S, 0, 0, S, 0, 0); sky(t);
@@ -443,7 +477,17 @@ function draw(t) {
     g.save(); g.translate(o.x, o.y); g.rotate(o.a); drawCargo(game.cargo, o.w, o.h, game.health, game.cargo === 'cow' ? game.t : t, Math.atan2(Math.sin(o.a), Math.cos(o.a))); g.restore();
     if (game.cargo === 'bear' && game.health > 35) for (let i = 0; i < 3; i++) { const k = (t * 0.5 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#fff'; g.font = `${14 + k * 16}px "Bowlby One",Impact`; g.fillText('z', o.x + o.w / 2 - 20 + k * 30, o.y - 40 - k * 60); g.globalAlpha = 1; }
   }
+  for (const q of game.coins) if (!q.got && seen(q.x, 30)) { // coins spin, gems glint
+    const y = q.y + (calm ? 0 : Math.sin(t * 3 + q.x * 0.02) * 4), k = calm ? 1 : Math.abs(Math.cos(t * 2.6 + q.x * 0.01));
+    if (q.gem) { g.fillStyle = '#36213f'; g.beginPath(); g.moveTo(q.x, y - 21); g.lineTo(q.x + 19, y - 4); g.lineTo(q.x, y + 21); g.lineTo(q.x - 19, y - 4); g.fill(); g.fillStyle = '#59e0ff'; g.beginPath(); g.moveTo(q.x, y - 16); g.lineTo(q.x + 14, y - 3); g.lineTo(q.x, y + 15); g.lineTo(q.x - 14, y - 3); g.fill(); g.fillStyle = '#d8fbff'; g.beginPath(); g.moveTo(q.x, y - 16); g.lineTo(q.x + 5, y - 3); g.lineTo(q.x, y + 15); g.lineTo(q.x - 5, y - 3); g.fill(); } else {
+      g.save(); g.translate(q.x, y); g.scale(Math.max(0.16, k), 1); disc('#36213f', 0, 0, 14.5); disc('#ffd21f', 0, 0, 11.5); disc('#d99a12', 0, 0, 7.5); disc('#ffe978', 0, 0, 5.500); g.restore(); }
+  }
   for (const p of game.players) drawPlayer(p, t);
+  if (crew && !net && !inMenu()) for (const p of game.players) { // whose keys are whose, at the start of a run
+    const k = Math.min(1, (9 - game.time) * 2); if (k <= 0) { if (opt.names) { g.font = '700 15px Figtree,system-ui'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#36213f'; g.fillStyle = '#fff'; g.strokeText('P' + (p.i + 1), p.x, p.y + 20); g.fillText('P' + (p.i + 1), p.x, p.y + 20); } continue; }
+    g.globalAlpha = k; g.font = '700 13px Figtree,system-ui'; g.textAlign = 'center';
+    opt.keys[p.i].forEach((c, n) => { const x = p.x + [-27, 27, 0, 0][n], y = p.y + [44, 44, 17, 44][n]; box('#36213f', x - 14, y - 1, 28, 27, 7); box(down.has(c) ? colOf(p.i) : '#fff', x - 12, y + 1, 24, 21, 5); g.fillStyle = '#36213f'; g.fillText(keyName(c, true), x, y + 16, 22); }); g.globalAlpha = 1;
+  }
   if (net?.run && opt.names) { g.textAlign = 'center'; g.font = '700 15px Figtree,system-ui'; g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = '#36213f'; g.fillStyle = '#fff'; for (const p of game.players) { const n = p.bot ? 'Bot' : p.i === net.slot ? 'You' : nameOf(p.i), y = p.y + (p.hang > 0.3 ? 34 : 20); g.strokeText(n, p.x, y); g.fillText(n, p.x, y); } }
   World.balls(game, t);
   for (const b of game.balls) if (!b.type) { disc('#36213f', b.x, b.y, b.r); disc('#5b3d68', b.x - 9, b.y - 11, b.r * 0.5); disc('#8a6a96', b.x - 13, b.y - 16, 6); }
@@ -459,10 +503,35 @@ function draw(t) {
   g.restore();
 }
 
-// ---------- input: the same keys for everyone ----------
-const KEY = { KeyA: 'l', KeyD: 'r', KeyW: 'j', Space: 'j', KeyS: 'g' };
-const down = new Set(), tapped = new Set(), touch = { l: 0, r: 0, j: 0, g: 0 };
+// ---------- input ----------
+// On your own or online: player 1's keys, the arrows and space. Sharing a computer: everyone has their own four keys.
+const FREE = () => ({ l: 0, r: 0, j: 0, g: 0 }), down = new Set(), tapped = new Set(), touch = [FREE(), FREE(), FREE(), FREE()];
+let KEY = {}, asking = null; // code -> [player, action]; asking: which key is being changed
+function mapKeys() {
+  KEY = {}; const many = crew && !net; if (!many) DEFAULT_KEYS[1].forEach((c, n) => { KEY[c] = [0, 'lrjg'[n]]; });
+  for (let i = 0; i < (many ? crew : 1); i++) opt.keys[i].forEach((c, n) => { KEY[c] = [i, 'lrjg'[n]]; });
+  KEY.Space ??= [0, 'j'];
+}
+const keyName = (c, short) => ({ ArrowLeft: '\u2190', ArrowRight: '\u2192', ArrowUp: '\u2191', ArrowDown: '\u2193', Space: 'Space', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' }[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, short ? '' : 'Num ').replace(/(Left|Right)$/, short ? '' : ' $1'));
+function touchPads() { // on-screen buttons: one set, or one per person in the corners
+  const n = crew && !net ? crew : 1, box = $('touch'); box.className = n > 1 ? 'many' : '';
+  const at = n > 1 ? [['left:0;bottom:0'], ['right:0;bottom:0'], ['left:0;top:0'], ['right:0;top:0']] : [['left:0;bottom:0', 'lr'], ['right:0;bottom:0', 'gj']];
+  box.replaceChildren(...at.slice(0, n > 1 ? n : 2).map(([css, keys = 'lrgj'], i) => {
+    const d = document.createElement('div'), who = n > 1 ? i : 0; d.style.cssText = css + ';--c:' + (n > 1 ? colOf(i) : 'transparent');
+    for (const k of keys) {
+      const b = document.createElement('button'), set = (v) => (e) => { e.preventDefault(); touch[who][k] = v; }; b.dataset.k = k; b.textContent = { l: 'Left', r: 'Right', g: 'Grab', j: 'Jump' }[k];
+      b.addEventListener('pointerdown', set(1)); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, set(0)); b.addEventListener('contextmenu', (e) => e.preventDefault()); d.append(b);
+    } return d;
+  }));
+}
 addEventListener('keydown', (e) => {
+  if (asking) { // changing a key: the next one pressed is it
+    e.preventDefault(); const [i, n] = asking; if (e.repeat) return; asking = null;
+    if (e.code && e.code !== 'Escape' && e.code !== 'KeyR' && !/^(Control|Alt|Meta|F\d)/.test(e.code)) { // a key someone else had: they get this one instead
+      const old = opt.keys[i][n]; opt.keys.forEach((a) => a.forEach((c, k) => { if (c === e.code) a[k] = old; })); opt.keys[i][n] = e.code; keep();
+    }
+    hands(); return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input')) return;
   if (e.code === 'Escape' && !e.repeat) {
     if (mode === 'play') return pause(true);
@@ -476,19 +545,14 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('blur', () => { down.clear(); if (mode === 'play' && !net) pause(true); });
-document.querySelectorAll('#touch button').forEach((b) => {
-  const set = (v) => (e) => { e.preventDefault(); touch[b.dataset.k] = v; };
-  b.addEventListener('pointerdown', set(1)); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, set(0));
-  b.addEventListener('contextmenu', (e) => e.preventDefault());
-});
 function padInput(pad) {
   const ax = pad?.axes[0] || 0, b = (n) => (pad?.buttons[n]?.pressed ? 1 : 0);
   return { l: ax < -0.4 || b(14) ? 1 : 0, r: ax > 0.4 || b(15) ? 1 : 0, j: b(0), g: b(1) || b(2), s: Math.abs(ax) > 0.4 ? Math.max(0.5, Math.min(1, Math.abs(ax) * 1.05)) : 1 };
 }
-function myInput(pad) {
+function myInput(pad, who = 0) {
   const i = padInput(pad); if (mode !== 'play') return { l: 0, r: 0, j: 0, g: 0, s: 1 };
-  for (const c of [...down, ...tapped]) i[KEY[c]] = 1;
-  for (const k in touch) if (touch[k]) i[k] = 1;
+  for (const c of [...down, ...tapped]) if (KEY[c]?.[0] === who) i[KEY[c][1]] = 1;
+  for (const k in touch[who]) if (touch[who][k]) i[k] = 1;
   return i;
 }
 function pads() { try { return [...navigator.getGamepads()].filter(Boolean); } catch { return []; } }
@@ -547,22 +611,22 @@ function peersChanged() {
 }
 function fromHost(c) {
   if (!Array.isArray(c.seats)) return;
-  const seats = c.seats.slice(0, 4).map((s) => (Array.isArray(s) ? { id: s[0], name: clean(s[1]), look: Style.unpack(s[2]) } : null)), key = JSON.stringify([seats, c.cargo, c.phase, c.level]);
+  const seats = c.seats.slice(0, 4).map((s) => (Array.isArray(s) ? { id: s[0], name: clean(s[1]), look: Style.unpack(s[2]) } : null)), key = JSON.stringify([seats, c.cargo, c.phase, c.level, c.endless]);
   if (key !== net.key) {
-    net.key = key; net.seats = seats; net.slot = seats.findIndex((s) => s?.id === net.me);
+    net.key = key; net.seats = seats; endless = !!c.endless; net.slot = seats.findIndex((s) => s?.id === net.me);
     if (Object.hasOwn(CARGO, c.cargo)) cargo = c.cargo;
     if (Number.isInteger(c.level) && LV[c.level] && c.level !== level) { level = c.level; if (mode === 'lobby') demo(); }
     if (c.phase === 'lobby' && ((mode !== 'lobby' && mode !== 'wear') || net.run)) { net.run = 0; backTo = ''; demo(); show('lobby'); }
     if (mode === 'lobby') lobby();
   }
   if (c.phase === 'play' && Number.isInteger(c.run) && c.run > 0 && Array.isArray(c.snap)) {
-    if (c.run !== net.run) { net.run = c.run; net.heard = performance.now(); net.n = 0; net.hist = []; net.off = null; begin({ players: Math.max(2, Math.min(4, c.snap.length - 2)), cargo, level }); }
+    if (c.run !== net.run) { net.run = c.run; net.heard = performance.now(); net.n = 0; net.hist = []; net.off = null; begin({ players: Math.max(2, Math.min(4, c.snap.length - 2)), cargo, level: Number.isInteger(c.course) && Levels.info(c.course) ? c.course : level, perks: Array.isArray(c.perks) ? c.perks : [] }); }
     if (c.snap !== net.seen) { net.seen = c.snap; net.fresh = c; net.heard = performance.now(); }
   }
 }
 function hostStart() {
   net.seats = net.seats.filter(Boolean); const n = Math.max(2, net.seats.length);
-  net.run = net.rounds = (net.rounds || 0) + 1; net.sent = 0; for (const s of net.seats) { s.n = -1; s.k = 0; } begin({ players: n, bots: Array.from({ length: n }, (_, i) => i).filter((i) => i >= net.seats.length), cargo, level });
+  net.run = net.rounds = (net.rounds || 0) + 1; net.sent = 0; for (const s of net.seats) { s.n = -1; s.k = 0; } begin({ players: n, bots: Array.from({ length: n }, (_, i) => i).filter((i) => i >= net.seats.length), ...job() });
 }
 function hostRead() { // everyone else's keys
   const cards = new Map(net.link.peers().map((p) => [p.id, p.card.keys]));
@@ -579,7 +643,7 @@ function hostRead() { // everyone else's keys
 }
 function hostSend(now) {
   if (now - net.sent < 33) return; net.sent = now;
-  net.link.set({ h: 1, phase: net.run ? 'play' : 'lobby', run: net.run, cargo, level, seats: net.seats.map((s) => s && [s.id, s.name, Style.pack(s.look)]),
+  net.link.set({ h: 1, phase: net.run ? 'play' : 'lobby', run: net.run, cargo, level, endless, course: game.level, perks: PERKS.map((k) => game.perks[k]), seats: net.seats.map((s) => s && [s.id, s.name, Style.pack(s.look)]),
     ...(net.run ? { snap: game.save(), ack: net.seats.map((s) => (s && s.n >= 0 ? s.n + s.k : 0)) } : {}) });
 }
 function clientSend(now, i) {
@@ -609,7 +673,7 @@ function drawSmooth(t, dt) { // hide the small corrections by fading them out
 // ---------- screens ----------
 function show(m) {
   mode = m; for (const s of SCREENS) $(s).hidden = s !== m; $('hud').hidden = inMenu(); $('clock').style.visibility = opt.time ? '' : 'hidden';
-  $('touch').classList.toggle('on', m === 'play'); down.clear(); tapped.clear(); for (const k in touch) touch[k] = 0;
+  $('touch').classList.remove('on'); down.clear(); tapped.clear(); for (const k of touch) Object.assign(k, FREE()); if (m === 'play') { mapKeys(); touchPads(); $('touch').classList.add('on'); }
   Snd.scene = m === 'end' ? 'end' : inMenu() ? 'menu' : 'play'; Snd.muffle(m === 'pause' || (m === 'settings' && !!backTo));
 }
 let look = 0;
@@ -621,64 +685,98 @@ function camera(snap, dt = 0) {
   cam.x += (Math.max(-300, tx) - cam.x) * k; cam.y += (ty - cam.y) * k;
 }
 function demo() { Snd.world = LV[level].world; game = new Game({ players: 3, cargo, auto: true, level }); bits = []; notes = []; endTimer = 0; camera(true); }
-function begin(o) { Snd.start(); Snd.cargo = o.cargo; Snd.world = LV[o.level].world; backTo = ''; game = new Game(o); bits = []; notes = []; endTimer = 0; acc = 0; show('play'); camera(true); say(LV[level].name, 380, game.floorAt(150) - 230, '#ffd21f', 40); notes.at(-1).life = 2.2; document.activeElement?.blur(); }
-function start() { if (net) hostStart(); else begin({ players: 2, bots: [1], cargo, level }); }
+function begin(o) { Snd.start(); Snd.cargo = o.cargo; Snd.world = Levels.info(o.level).world; backTo = ''; game = new Game(o); bits = []; notes = []; endTimer = 0; acc = 0; show('play'); camera(true); const L = Levels.info(o.level), up = game.floorAt(150) - 300, tw = Levels.TWISTS[game.twist]; say(L.name, 400, up, '#ffd21f', 40); notes.at(-1).life = 2.6; if (tw) { say(`${tw[0]}: ${tw[1].toLowerCase()}`, 400, up + 44, '#fff', 25); notes.at(-1).life = 3.4; } document.activeElement?.blur(); }
+// What to play next: the chosen level, or the next course of the endless run.
+function job() { return endless ? { cargo, level: Levels.stageId(shift.seed, shift.stage), perks: PERKS.map((k) => shift.perks[k] || 0), health: shift.health } : { cargo, level }; }
+function start(more) { if (endless && more !== true) shift = { seed: Math.random() * 9000 | 0, stage: 1, perks: {}, health: 100 }; if (net) hostStart(); else if (crew) begin({ players: crew, ...job() }); else begin({ players: 2, bots: [1], ...job() }); }
+const UPGRADES = { fix: ['Repair kit', 'Fixes 40% right now'], shoes: ['Running shoes', 'Everyone moves 7% faster'], springs: ['Springy soles', 'Jump 5% harder'], wrap: ['Bubble wrap', 'Knocks do 15% less damage'], grip: ['Sticky gloves', 'Hang on for longer'], chute: ['Parachute', 'Falling into a gap hurts about half as much'], tape: ['Better tape', 'Tape rolls fix 10% more'], magnet: ['Coin magnet', 'Pick up coins from further away'], steady: ['Shoulder pads', 'The cargo wobbles less'], tips: ['Big tipper', 'Coins on the next courses count for more'] };
+function perkPicker() {
+  const all = Object.keys(UPGRADES), hand = game.health < 60 ? ['fix'] : [], box = $('ePerks').lastElementChild; while (hand.length < 3) { const k = pick(all); if (!hand.includes(k)) hand.push(k); }
+  box.replaceChildren(...hand.map((k) => { const b = document.createElement('button'), n = shift.perks[k] || 0; b.innerHTML = `${UPGRADES[k][0]}${n ? ' ' + (n + 1) : ''}<small>${UPGRADES[k][1]}</small>`; b.addEventListener('click', () => {
+    shift.health = Math.min(100, game.health + (k === 'fix' ? 40 : 0)); if (k !== 'fix') shift.perks[k] = Math.min(9, n + 1); shift.stage++; start(true);
+  }); return b; }));
+}
+const GOALS = (L) => [`Finish within ${L.par} seconds`, 'Collect every coin and gem', 'Nobody slips or falls'];
 function pause(on) {
   $('pTitle').textContent = net ? 'Menu' : 'Paused'; $('pText').textContent = net ? 'The game keeps going while this is open.' : 'Stuck? Going back to the last flag costs 10% condition.';
   show(on ? 'pause' : 'play'); on ? $('bResume').focus() : document.activeElement.blur();
 }
 function quit() { leave(); backTo = ''; demo(); show('home'); }
 function finish() {
-  const won = game.state === 'won', hp = Math.round(game.health), sec = game.time.toFixed(1), name = CARGO[game.cargo].name.toLowerCase(), L = LV[level], key = `ddi-best-${L.name}-${game.cargo}-${net ? game.n : 1}`, got = won ? (hp >= 80 ? 3 : hp >= 45 ? 2 : 1) : 0;
+  const won = game.state === 'won', hp = Math.round(game.health), sec = game.time.toFixed(1), name = CARGO[game.cargo].name.toLowerCase(), L = Levels.info(game.level), key = `ddi-best-${L.name}-${game.cargo}-${net || crew ? game.n : 1}`, run = !!L.stage, guest = net && !net.host, got = won && !run ? (hp >= 80 ? 3 : hp >= 45 ? 2 : 1) : 0;
+  const picked = game.players.reduce((a, p) => a + (p.coins || 0), 0) * (1 + game.perks.tips); let earned = picked + (run && won ? 5 * L.stage : got * 5);
+  if (won && !run) { // goals
+    const had = goals[L.name] || 0, now = (game.time <= L.par ? 1 : 0) | (game.coins.every((q) => q.got) ? 2 : 0) | (game.players.every((p) => !p.slips && !p.falls) && !game.drops ? 4 : 0);
+    for (let i = 0; i < 3; i++) if (now >> i & 1 && !(had >> i & 1)) earned += 10;
+    goals[L.name] = had | now; store.set('ddi-goals', JSON.stringify(goals)); $('eGoals').className = 'goals'; $('eGoals').replaceChildren(...GOALS(L).map((text, i) => { const s = document.createElement('span'); s.textContent = text; if (now >> i & 1) s.className = 'done'; return s; }));
+  }
+  $('eGoals').hidden = !won || run; pay(earned);
   if (got > (stars[L.name] || 0)) { stars[L.name] = got; store.set('ddi-stars', JSON.stringify(stars)); }
-  $('eStars').hidden = !won; $('eStars').setAttribute('aria-label', got + ' of 3 stars');
+  $('eStars').hidden = !won || run; $('eStars').setAttribute('aria-label', got + ' of 3 stars');
   $('eStars').innerHTML = [1, 2, 3].map((n) => `<svg viewBox="0 0 24 24"><path fill="${n <= got ? '#ffd21f' : '#ffffff26'}" d="M12 1.5l3.2 6.7 7.3 1-5.3 5.1 1.3 7.3L12 18l-6.5 3.6 1.3-7.3L1.500 9.200l7.300-1z"/></svg>`).join('');
   let extra = '';
-  if (won) { const best = +store.get(key) || Infinity; if (game.time < best) { store.set(key, sec); extra = best < Infinity ? ' That is your fastest run.' : ''; } else extra = ` Your fastest is ${best} seconds.`; }
+  if (won && !run) { const best = +store.get(key) || Infinity; if (game.time < best) { store.set(key, sec); extra = best < Infinity ? ' That is your fastest run.' : ''; } else extra = ` Your fastest is ${best} seconds.`; }
   $('eTitle').textContent = won ? (hp >= 80 ? 'Barely a scratch' : hp >= 45 ? 'Delivered, mostly' : 'Technically delivered') : 'You dropped it';
   $('eText').textContent = won ? `The ${name} arrived ${hp}% intact in ${sec} seconds.${extra}` : `The ${name} got ${Math.min(99, Math.max(0, Math.round((game.obj.x - 150) / (game.goal - 150) * 100)))}% of the way and lasted ${sec} seconds.`;
+  if (run) {
+    const done = L.stage - (won ? 0 : 1), old = +store.get('ddi-endless') || 0; if (done > old) store.set('ddi-endless', done);
+    $('eTitle').textContent = won ? 'Delivery ' + L.stage + ' done' : 'Shift over'; if (won) $('eText').textContent = `${hp}% intact after ${sec} seconds. The next course is harder.`; else $('eText').textContent = `You made ${done} ${done === 1 ? 'delivery' : 'deliveries'} with the ${name}. ${done > old ? 'That is a new record.' : `Your record is ${old}.`}`;
+  }
+  $('eText').textContent += ` You earned ${earned} coins.`; $('ePerks').hidden = !(run && won) || guest; if (run && won && !guest) perkPicker();
   const sum = game.players.reduce((a, p) => a + p.blame, 0) || 1;
   $('blame').replaceChildren(...[...game.players].sort((a, b) => b.blame - a.blame).map((p) => {
     const k = Math.round(p.blame / sum * 100), d = document.createElement('div'), n = document.createElement('span'), b = document.createElement('b'), v = document.createElement('span');
     n.textContent = p.bot ? Style.COLORS[lookOf(p.i).color][0] + ' (bot)' : nameOf(p.i); b.style.cssText = `background:${colOf(p.i)};width:${Math.max(2, k)}%`; v.textContent = k + '%'; d.append(n, b, v); return d;
   }));
-  const guest = net && !net.host; $('bAgain').hidden = guest; $('eWait').hidden = !guest; $('bMenu').textContent = guest ? 'Leave' : net ? 'Back to room' : 'Change level';
-  const more = won && level < LV.length - 1; $('bAgain').textContent = more ? 'Next level' : won ? 'Go again' : 'Try again'; $('bAgain').dataset.next = more ? 1 : ''; $('bRetry').hidden = guest || !more; show('end'); if (!guest) $('bAgain').focus();
+  const next = run && won; $('bAgain').hidden = guest || next; $('eWait').hidden = !guest; $('bMenu').textContent = guest ? 'Leave' : net ? 'Back to room' : 'Change level';
+  const more = !run && won && level < LV.length - 1; $('bAgain').textContent = more ? 'Next level' : won ? 'Go again' : run ? 'New shift' : 'Try again'; $('bAgain').dataset.next = more ? 1 : ''; $('bRetry').hidden = guest || !more; $('bMenu').textContent = guest || !next ? $('bMenu').textContent : 'Stop here'; $('eWait').textContent = next ? 'The host is picking an upgrade.' : 'Waiting for the host to start the next run.'; show('end'); if (!guest && !next) $('bAgain').focus(); // upgrades aren't focused: someone still pressing jump would pick one by accident
 }
 const HARD = { piano: 'Heavy', bear: 'Bouncy', cake: 'Very fragile', tank: 'Leaks when tipped', washer: 'Shakes', balloon: 'Catches the wind', fireworks: 'Explosive', statue: 'Very heavy', cow: 'Kicks' };
 // ---------- character ----------
-let part = 'hat';
+let part = 'hat', who = 0, wearFrom = '', trying = null; // who: whose outfit, on a shared computer. trying: a shop item being looked at
 function portrait(canvas, look, zoom, t = 0, focus = 0) { // one mover on its own small canvas
   const c = canvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
   c.translate(canvas.width / 2 - (focus === 'back' ? -6 * zoom : 0), canvas.height * (focus === 'hat' || focus === 'face' ? 1.42 : focus ? 1.12 : 0.93)); c.scale(zoom, zoom);
   paint(c, () => drawPlayer({ i: 0, x: 0, y: 0, vx: 0, walk: 0, face: 1, ground: true, hang: 0, grip: -1, rest: true }, t, look));
 }
 function wear() {
-  const look = myLook(), set = (k, v) => { opt.look = Style.pack({ ...look, [k]: v }); worn(); };
+  const look = lookFor(who), set = (k, v) => { const item = Style.PARTS[k]?.[v]; if (item && !has(item)) { trying = [k, v]; wear(); return; } trying = null; dress(Style.pack({ ...look, [k]: v })); };
+  const item = trying && Style.PARTS[trying[0]][trying[1]], cost = Style.PRICE[item];
+  $('wTitle').textContent = wearFrom ? 'Player ' + (who + 1) : 'Your character'; $('bBuy').hidden = !trying; $('bBuy').disabled = wallet < cost; $('bBuy').textContent = trying ? `Buy for ${cost}` : '';
+  $('wText').innerHTML = `<i class="coin"></i>${wallet} coins.` + (trying && wallet < cost ? ` ${item} costs ${cost}. Play to earn more.` : '');
   const group = (box, list, pressed, pick, dress) => { box.replaceChildren(...list.map((label, i) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', i === pressed); b.setAttribute('aria-label', label); b.title = label; dress(b, i); b.addEventListener('click', () => { pick(i); box.children[i]?.focus(); }); return b; })); };
   $('lCol').textContent = 'Colour: ' + Style.COLORS[look.color][0].toLowerCase();
   group($('oCol'), Style.COLORS.map((c) => c[0]), look.color, (i) => set('color', i), (b, i) => { b.style.background = Style.COLORS[i][1]; });
   group($('oSkin'), Style.SKINS.map((c, i) => 'Skin ' + (i + 1)), look.skin, (i) => set('skin', i), (b, i) => { b.style.background = Style.SKINS[i]; });
-  const parts = Object.keys(Style.PARTS); group($('oPart'), ['Hats', 'Face', 'Outfits', 'Back'], parts.indexOf(part), (i) => { part = parts[i]; wear(); }, (b, i) => { b.textContent = ['Hats', 'Face', 'Outfits', 'Back'][i]; });
-  $('lItem').textContent = Style.PARTS[part][look[part]];
-  group($('items'), Style.PARTS[part], look[part], (i) => set(part, i), (b, i) => { const c = document.createElement('canvas'); c.width = c.height = 120; portrait(c, { ...look, hat: part === 'face' ? 1 : look.hat, back: part === 'back' ? look.back : 0, [part]: i }, part === 'face' ? 2.7 : part === 'hat' ? 1.9 : part === 'back' ? 1.5 : 2.5, 0, part); b.append(c); });
+  const parts = Object.keys(Style.PARTS); group($('oPart'), ['Hats', 'Face', 'Outfits', 'Back'], parts.indexOf(part), (i) => { part = parts[i]; trying = null; wear(); }, (b, i) => { b.textContent = ['Hats', 'Face', 'Outfits', 'Back'][i]; });
+  $('lItem').textContent = trying ? item : Style.PARTS[part][look[part]];
+  group($('items'), Style.PARTS[part], trying ? trying[1] : look[part], (i) => set(part, i), (b, i) => { const c = document.createElement('canvas'); c.width = c.height = 120; portrait(c, { ...look, hat: part === 'face' ? 1 : look.hat, back: part === 'back' ? look.back : 0, [part]: i }, part === 'face' ? 2.7 : part === 'hat' ? 1.9 : part === 'back' ? 1.5 : 2.5, 0, part); b.append(c); const n = Style.PARTS[part][i]; if (!has(n)) { b.className = 'locked'; b.setAttribute('aria-label', `${n}, ${Style.PRICE[n]} coins`); const s = document.createElement('span'); s.className = 'cost'; s.textContent = Style.PRICE[n]; b.append(s); } });
 }
+const wearLook = () => { const l = lookFor(who); if (trying) l[trying[0]] = trying[1]; return l; };
+function dress(a) { if (who) opt.looks[who] = a; else opt.look = a; worn(); }
+function buy() { if (!trying) return; const [k, v] = trying, item = Style.PARTS[k][v], cost = Style.PRICE[item]; if (wallet < cost) return; pay(-cost); owned.push(item); store.set('ddi-owned', JSON.stringify(owned)); Snd.sfx.buy(); trying = null; dress(Style.pack({ ...lookFor(who), [k]: v })); }
 function worn() { // save it and show it to everyone
   keep(); if (net?.host) { net.seats[0].look = myLook(); net.sent = 0; } else net?.link.set({ look: opt.look }); wear();
 }
-function openWear() { wear(); show('wear'); }
+function openWear(i = 0, from = '') { who = i; wearFrom = from; trying = null; wear(); show('wear'); }
 const place = (i) => LV.slice(0, i + 1).filter((l) => l.world === LV[i].world).length; // its number within its world
 function choose(i) { level = i; if (net) net.sent = 0; demo(); cargoPicker(); }
 function cargoPicker() {
-  const guest = net && !net.host;
+  const guest = net && !net.host, count = (o) => Object.values(o).reduce((a, b) => a + (b & 1) + (b >> 1 & 1) + (b >> 2 & 1), 0), L = LV[level], had = goals[L.name] || 0;
+  document.querySelectorAll('.pick').forEach((box) => {
+    box.innerHTML = `<div class="row kinds" role="group" aria-label="Mode"><button data-e="0" aria-pressed="${!endless}" ${guest ? 'disabled' : ''}>40 levels</button><button data-e="1" aria-pressed="${endless}" ${guest ? 'disabled' : ''}>Endless</button></div>` + (endless ? `<p>One random course after another, harder each time, through every world. Damage stays with you, and you pick an upgrade after each delivery. Your record: ${+store.get('ddi-endless') || 0}.</p>`
+      : `<div class="worlds" role="group" aria-label="World"></div><span class="lab lname"></span><div class="levels" role="group" aria-label="Level"></div><div class="goals">${GOALS(L).map((t, i) => `<span class="${had >> i & 1 ? 'done' : ''}">${t}</span>`).join('')}</div><p class="tally">${Object.values(stars).reduce((a, b) => a + b, 0)} of 120 stars, ${count(goals)} of 120 goals</p>`);
+    for (const b of box.querySelectorAll('.kinds button')) b.addEventListener('click', () => { endless = b.dataset.e === '1'; if (net) net.sent = 0; cargoPicker(); box.querySelector(`.kinds [data-e="${b.dataset.e}"]`).focus(); });
+  });
+  const again = (box, sel) => box.closest('.pick').querySelector(sel);
   document.querySelectorAll('.lname').forEach((e) => { e.textContent = `Level ${place(level)}: ${LV[level].name}`; });
   document.querySelectorAll('.worlds').forEach((box) => {
     box.innerHTML = Object.entries(Levels.WORLDS).map(([k, v]) => { const c = (World.LOOKS[k] || LOOKS.day).sky; return `<button data-w="${k}" title="${v.about}" aria-pressed="${k === LV[level].world}" style="background:linear-gradient(${c[0]},${c[1]})" ${guest ? 'disabled' : ''}>${v.name}</button>`; }).join('');
-    for (const b of box.children) b.addEventListener('click', () => { const own = LV.map((l, i) => i).filter((i) => LV[i].world === b.dataset.w); choose(own.find((i) => !stars[LV[i].name]) ?? own[0]); box.querySelector(`[data-w=${b.dataset.w}]`).focus(); });
+    for (const b of box.children) b.addEventListener('click', () => { const own = LV.map((l, i) => i).filter((i) => LV[i].world === b.dataset.w); const root = box.parentNode; choose(own.find((i) => !stars[LV[i].name]) ?? own[0]); root.querySelector(`[data-w=${b.dataset.w}]`).focus(); });
   });
   document.querySelectorAll('.levels').forEach((box) => {
-    box.innerHTML = LV.map((l, i) => l.world !== LV[level].world ? '' : `<button data-l="${i}" aria-pressed="${i === level}" aria-label="Level ${place(i)}, ${l.name}, ${stars[l.name] || 0} of 3 stars" ${guest ? 'disabled' : ''}>${place(i)}<span class="pips">${[1, 2, 3].map((n) => `<i class="${n <= (stars[l.name] || 0) ? 'on' : ''}"></i>`).join('')}</span></button>`).join('');
-    for (const b of box.children) b.addEventListener('click', () => { choose(+b.dataset.l); box.querySelector(`[data-l="${level}"]`).focus(); });
+    box.innerHTML = LV.map((l, i) => l.world !== LV[level].world ? '' : `<button class="${goals[l.name] === 7 ? 'all' : ''}" data-l="${i}" aria-pressed="${i === level}" aria-label="Level ${place(i)}, ${l.name}, ${stars[l.name] || 0} of 3 stars" ${guest ? 'disabled' : ''}>${place(i)}<span class="pips">${[1, 2, 3].map((n) => `<i class="${n <= (stars[l.name] || 0) ? 'on' : ''}"></i>`).join('')}</span></button>`).join('');
+    for (const b of box.children) b.addEventListener('click', () => { const root = box.parentNode; choose(+b.dataset.l); root.querySelector(`[data-l="${level}"]`).focus(); });
   });
   document.querySelectorAll('.cargo').forEach((box) => {
     box.innerHTML = Object.keys(CARGO).map((k) => `<button data-c="${k}" aria-pressed="${cargo === k}" ${guest ? 'disabled' : ''}><canvas width="220" height="150"></canvas>${CARGO[k].name}<small>${HARD[k]}</small></button>`).join('');
@@ -688,7 +786,21 @@ function cargoPicker() {
     }
   });
 }
-function setup() { cargoPicker(); show('setup'); $('bGo').focus(); }
+function hands() { // who plays with which keys
+  $('oCrew').replaceChildren(...[2, 3, 4].map((n) => { const b = document.createElement('button'); b.textContent = n + ' players'; b.setAttribute('aria-pressed', crew === n); b.addEventListener('click', () => { crew = n; store.set('ddi-crew', n); asking = null; hands(); $('oCrew').children[n - 2].focus(); }); return b; }));
+  $('hands').replaceChildren(...Array.from({ length: crew }, (_, i) => {
+    const d = document.createElement('div'), c = document.createElement('canvas'), m = document.createElement('div'), n = document.createElement('b'), o = document.createElement('button'), k = document.createElement('div'); d.className = 'hand'; c.width = 80; c.height = 88; portrait(c, lookFor(i), 1.12);
+    n.textContent = 'Player ' + (i + 1); o.textContent = 'Outfit'; o.className = 'look'; o.setAttribute('aria-label', 'Outfit for player ' + (i + 1)); o.addEventListener('click', () => openWear(i, 'setup')); m.append(n, o); k.className = 'ks';
+    for (const a of [2, 0, 3, 1]) { const b = document.createElement('button'), on = asking?.[0] === i && asking[1] === a; b.textContent = on ? '...' : keyName(opt.keys[i][a]); b.setAttribute('aria-pressed', !!on); b.setAttribute('aria-label', `Player ${i + 1}, ${['left', 'right', 'jump', 'let go or grab'][a]}: ${keyName(opt.keys[i][a])}`); b.addEventListener('click', () => { asking = [i, a]; hands(); document.activeElement?.blur(); }); k.append(b); }
+    d.append(c, m, k); return d;
+  }));
+  const n = pads().length; $('kText').textContent = asking ? 'Press the new key for this. Esc cancels.' : 'Top key jumps, bottom key lets go or grabs. Click a key to change it.' + (n ? ` Controllers work too: the first one is player ${crew}.` : '');
+}
+addEventListener('gamepadconnected', () => { if (mode === 'setup' && crew) hands(); });
+function setup() {
+  asking = null; $('sTitle').textContent = crew ? 'Same computer' : 'Play solo'; $('sText').textContent = crew ? 'Everyone shares this screen and has their own four keys.' : 'You take one end. A bot takes the other and follows your lead.';
+  $('crew').hidden = !crew; if (crew) hands(); cargoPicker(); show('setup'); $('bGo').focus();
+}
 function lobby() {
   $('roomCode').textContent = net.code; const count = net.seats.filter(Boolean).length;
   $('seats').replaceChildren(...[0, 1, 2, 3].map((i) => {
@@ -707,18 +819,18 @@ $('name').value = opt.name;
 addEventListener('pointerdown', () => Snd.start(), { once: true }); addEventListener('keydown', () => Snd.start(), { once: true });
 document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('#touch')) Snd.sfx[b.matches('.back,#bLeave,#bQuit') ? 'back' : 'click'](); });
 const on = (id, fn) => $(id).addEventListener('click', fn);
-on('bSolo', setup); on('bGo', start);
-on('bOnline', () => { $('oMsg').textContent = ''; show('online'); $('name').focus(); });
-on('bWear', openWear); on('bWear2', openWear); on('bRandom', () => { opt.look = Style.pack(Style.random()); worn(); });
+on('bSolo', () => { crew = 0; setup(); }); on('bLocal', () => { crew = Math.max(2, Math.min(4, +store.get('ddi-crew') || 3)); setup(); }); on('bGo', () => start());
+on('bOnline', () => { crew = 0; $('oMsg').textContent = ''; show('online'); $('name').focus(); });
+on('bWear', () => { crew = 0; openWear(); }); on('bWear2', () => openWear()); on('bRandom', () => { trying = null; dress(Style.pack(Style.random(has))); }); on('bBuy', buy);
 on('bHelp', () => { show('help'); }); on('bSettings', () => { show('settings'); $('vMusic').focus(); }); on('bSet2', () => { backTo = 'pause'; show('settings'); $('vMusic').focus(); });
-document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => { if (mode === 'wear' && net) { show('lobby'); lobby(); return; } if (mode === 'online' && net) leave(); const m = backTo || 'home'; backTo = ''; show(m); }));
+document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => { if (mode === 'wear' && net) { show('lobby'); lobby(); return; } if (mode === 'wear' && wearFrom) { setup(); return; } if (mode === 'online' && net) leave(); const m = backTo || 'home'; backTo = ''; show(m); }));
 on('bHost', () => connect(Net.code(), true));
 const join = () => { const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) connect(c, false); else { $('oMsg').className = 'err'; $('oMsg').textContent = 'A room code is four letters.'; } };
 on('bJoin', join); $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
-on('bStart', start); on('bLeave', quit);
+on('bStart', () => start()); on('bLeave', quit);
 on('bCopy', async () => { try { await navigator.clipboard.writeText(net.code); $('bCopy').textContent = 'Copied'; } catch { $('bCopy').textContent = 'Copy it by hand'; } setTimeout(() => { $('bCopy').textContent = 'Copy code'; }, 1600); });
 on('bPause', () => pause(true)); on('bResume', () => pause(false)); on('bFlag', () => { toFlag(); pause(false); }); on('bQuit', quit);
-on('bAgain', () => { if ($('bAgain').dataset.next) level++; start(); }); on('bRetry', start);
+on('bAgain', () => { if ($('bAgain').dataset.next) level++; start(); }); on('bRetry', () => start());
 on('bMenu', () => { if (!net) { demo(); setup(); } else if (net.host) { net.run = 0; net.sent = 0; demo(); show('lobby'); lobby(); } else quit(); });
 on('bFull', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => { $('bFull').textContent = 'Not available here'; }); });
 
@@ -737,7 +849,8 @@ function update(now) {
       if (net.hist.length > 480) net.hist = net.hist.slice(-240);
       clientSend(now, i);
     } else if (acc >= DT) {
-      game.players[0].in = myInput(pad[0]); tapped.clear();
+      if (crew && !net) game.players.forEach((p, i) => { p.in = myInput(pad[crew - 1 - i], i); }); else game.players[0].in = myInput(pad[0]); // the first controller plays the last seat
+      tapped.clear();
       if (net) hostRead();
       for (; acc >= DT; acc -= DT) { game.step(); if (net) for (const s of net.seats) if (s) s.k++; }
     }
@@ -758,8 +871,8 @@ function update(now) {
 }
 function frame(now) {
   const dt = update(now), menu = inMenu(); drawSmooth(now / 1000, dt);
-  if (mode === 'wear') portrait($('me'), myLook(), 4.1, calm ? 0 : now / 1000);
-  if (!menu) { const h = Math.round(game.health); $('fill').style.width = h + '%'; $('fill').style.background = h > 35 ? '#ffd21f' : '#e8402c'; $('pct').textContent = h + '% intact'; $('pct').style.color = h > 60 ? '#36213f' : '#fff'; $('clock').textContent = game.time.toFixed(1); }
+  if (mode === 'wear') portrait($('me'), wearLook(), 4.1, calm ? 0 : now / 1000);
+  if (!menu) { const h = Math.round(game.health); $('fill').style.width = h + '%'; $('fill').style.background = h > 35 ? '#ffd21f' : '#e8402c'; $('pct').textContent = h + '% intact'; $('pct').style.color = h > 60 ? '#36213f' : '#fff'; $('clock').textContent = game.time.toFixed(1); const n = game.coins.filter((q) => q.got).length; if (n !== $('purse').n || game !== $('purse').g) { $('purse').n = n; $('purse').g = game; $('purse').lastElementChild.textContent = `${n}/${game.coins.length}`; $('purse').setAttribute('aria-label', `${n} of ${game.coins.length} coins`); } }
   requestAnimationFrame(frame);
 }
 // Browsers stop redrawing a tab that is hidden or covered by another window. An online game has to keep

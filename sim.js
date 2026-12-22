@@ -27,8 +27,11 @@
     cow: { name: 'Nervous cow', w: 178, h: 96, m: 1.1, frag: 0.65, bounce: 0.3, quirk: 'kick' },
   };
 
+  // Endless mode upgrades. A game gets a list with how many of each the crew has.
+  const PERKS = ['shoes', 'springs', 'wrap', 'grip', 'chute', 'tape', 'magnet', 'steady', 'tips'];
+
   // Everything that changes during play, so a game can be sent to other computers and restored.
-  const PF = ['x', 'y', 'vx', 'vy', 'grip', 'ramp', 'hang', 'ground', 'hold', 'jWas', 'gWas', 'coyote', 'early', 'kick', 'tired', 'rising', 'carry', 'face', 'walk', 'blame', 'falls', 'slips', 'pushing', 'skid', 'alone', 'solo', 'ice', 'slow', 'bot'];
+  const PF = ['x', 'y', 'vx', 'vy', 'grip', 'ramp', 'hang', 'ground', 'hold', 'jWas', 'gWas', 'coyote', 'early', 'kick', 'tired', 'rising', 'carry', 'face', 'walk', 'blame', 'falls', 'slips', 'pushing', 'skid', 'alone', 'solo', 'ice', 'slow', 'bot', 'coins'];
   const FLAGS = new Set(['ground', 'rising', 'pushing', 'skid', 'ice', 'slow', 'bot']);
   const OF = ['x', 'y', 'vx', 'vy', 'a', 'va', 'flip'];
   const GF = ['t', 'time', 'health', 'check', 'hitCool', 'drops', 'chase', 'got'];
@@ -38,16 +41,17 @@
   const between = (a, b, s, t) => a + (b - a) * (0.5 - 0.5 * Math.max(-1, Math.min(1, 1.5 * Math.cos(t * s.speed)))); // waits at each side
 
   class Game {
-    constructor({ players = 2, bots = [], cargo = 'piano', auto = false, level = 0 } = {}) {
+    constructor({ players = 2, bots = [], cargo = 'piano', auto = false, level = 0, perks = [], health = 100 } = {}) {
       Object.assign(this, Levels.make(level)); this.level = level; this.tiles = this.solids.filter((s) => s.kind === 'tile' || s.kind === 'sink');
       this.n = players; this.auto = auto; this.cargo = cargo;
+      this.perks = Object.fromEntries(PERKS.map((k, i) => [k, Math.max(0, Math.min(9, perks?.[i] | 0))])); this.hangLimit = HANG_LIMIT + this.perks.grip * 1.2; this.coins.forEach((q) => { q.got = false; });
       const c = CARGO[cargo];
-      this.obj = { w: c.w * (1 + 0.3 * (players - 2)), h: c.h, m: c.m, frag: c.frag, bounce: c.bounce, sail: c.sail || 1, float: c.float || 1, quirk: c.quirk };
+      this.obj = { w: c.w * (1 + 0.3 * (players - 2)) * (this.twist === 'wide' ? 1.2 : 1), h: c.h, m: c.m * (this.twist === 'heavy' ? 1.25 : 1), frag: c.frag, bounce: c.bounce, sail: c.sail || 1, float: c.float || 1, quirk: c.quirk };
       this.obj.I = this.obj.m * (this.obj.w ** 2 + this.obj.h ** 2) / 12 * 1.3;
       this.players = Array.from({ length: players }, (_, i) => ({
-        i, bot: bots.includes(i), in: { l: 0, r: 0, j: 0, g: 0 }, blame: 0, falls: 0, slips: 0, hangTime: 0, face: 1, walk: 0,
+        i, bot: bots.includes(i), in: { l: 0, r: 0, j: 0, g: 0 }, blame: 0, falls: 0, slips: 0, coins: 0, hangTime: 0, face: 1, walk: 0,
       }));
-      this.t = 0; this.time = 0; this.health = 100; this.check = 0; this.state = 'play'; this.events = []; this.hitCool = 0; this.drops = 0; this.got = 0; // got: which tape rolls are used up
+      this.t = 0; this.time = 0; this.health = Math.max(1, Math.min(100, Number(health) || 100)); this.check = 0; this.state = 'play'; this.events = []; this.hitCool = 0; this.drops = 0; this.got = 0; // got: which tape rolls are used up
       this.spawn();
     }
 
@@ -61,14 +65,16 @@
       }
     }
 
+    // which coins are gone, 30 to a number
+    purse() { const a = []; this.coins.forEach((q, i) => { a[i / 30 | 0] = (a[i / 30 | 0] || 0) | (q.got ? 1 << i % 30 : 0); }); return a; }
     save() {
-      return [GF.map((k) => num(this[k])).concat(STATES.indexOf(this.state), this.tiles.map((s) => num(s.c))), OF.map((k) => num(this.obj[k])),
+      return [GF.map((k) => num(this[k])).concat(STATES.indexOf(this.state), this.tiles.map((s) => num(s.c)), this.purse()), OF.map((k) => num(this.obj[k])),
         ...this.players.map((p) => PF.map((k) => num(p[k])).concat(p.in.l | p.in.r << 1 | p.in.j << 2 | p.in.g << 3, num(p.in.s || 1)))];
     }
     // Data from another computer: anything that isn't the right shape is ignored.
     load(d) {
       if (!Array.isArray(d) || d.length !== this.n + 2 || !d.every((a) => Array.isArray(a) && a.every(Number.isFinite))) return false;
-      if (d[0].length !== GF.length + 1 + this.tiles.length || d[1].length !== OF.length || d.slice(2).some((a) => a.length !== PF.length + 2)) return false;
+      if (d[0].length !== GF.length + 1 + this.tiles.length + Math.ceil(this.coins.length / 30) || d[1].length !== OF.length || d.slice(2).some((a) => a.length !== PF.length + 2)) return false;
       GF.forEach((k, i) => { this[k] = d[0][i]; }); this.state = STATES[d[0][GF.length]] || 'play';
       OF.forEach((k, i) => { this.obj[k] = d[1][i]; }); this.obj.flip = !!this.obj.flip;
       this.players.forEach((p, n) => {
@@ -76,6 +82,7 @@
         const b = a[PF.length]; p.in = { l: b & 1, r: b >> 1 & 1, j: b >> 2 & 1, g: b >> 3 & 1, s: a[PF.length + 1] };
       });
       this.tiles.forEach((s, i) => { s.c = d[0][GF.length + 1 + i]; });
+      this.coins.forEach((q, i) => { q.got = !!(d[0][GF.length + 1 + this.tiles.length + (i / 30 | 0)] >> i % 30 & 1); });
       this.moveSolids();
       return true;
     }
@@ -123,7 +130,7 @@
     damage(v, x, y, src) {
       if (this.hitCool > 0 || v < 150) return;
       this.hitCool = 0.22;
-      const d = Math.min(45, (v - 150) * 0.045 * this.obj.frag);
+      const d = Math.min(45, (v - 150) * 0.045 * this.obj.frag) * 0.85 ** this.perks.wrap;
       this.hurt(d); this.emit(src, x, y, d);
       if (this.obj.quirk === 'bang' && d > 5) { // a hard knock sets off a rocket
         this.obj.vy -= 330; this.obj.va += (x < this.obj.x ? 1 : -1) * 0.7; this.emit('bang', x, y, d);
@@ -226,7 +233,7 @@
 
       this.moveSolids(DT);
 
-      const g = this.grav, lifted = (x, y) => this.winds.some((z) => z.up && x > z.x && x < z.x + z.w && y > z.y - z.h && y < z.y + 20);
+      const leap = JUMP * (1 + 0.05 * this.perks.springs), g = this.grav, lifted = (x, y) => this.winds.some((z) => z.up && x > z.x && x < z.x + z.w && y > z.y - z.h && y < z.y + 20);
       let fx = 0, fy = o.m * G * g * o.float, tq = this.quirks();
       if (this.state !== 'play') return;
       if (lifted(o.x, o.y + o.h / 2)) fy -= o.m * (G * g * o.float + (o.vy > -230 ? 500 : -200)); // rising bubbles or hot air
@@ -239,7 +246,7 @@
 
         const push = ((inp.r ? 1 : 0) - (inp.l ? 1 : 0)) * (inp.s || 1), belt = p.ground ? p.carry || 0 : 0;
         p.blown = breeze(p.x) * (p.ground ? 0.1 : 0.12) * (p.ground && p.ice ? 1.4 : 1); // wind: you drift back when standing and walk slower into it
-        const want = push * RUN * this.run * (p.slow && p.ground ? 0.55 : 1) + belt + p.blown, rel = p.vx - belt;
+        const want = push * RUN * this.run * (1 + 0.07 * this.perks.shoes) * (p.slow && p.ground ? 0.55 : 1) + belt + p.blown, rel = p.vx - belt;
         // Standing still while holding on, you get pulled along instead of digging your heels in.
         const towed = !push && p.grip >= 0 && this.players.some((q) => q !== p && q.pushing);
         const rate = !p.ground ? (push ? AIR : 600) : towed ? DRAGGED : !push ? STOP : rel * push < 0 ? TURN : START;
@@ -252,11 +259,11 @@
 
         p.early = inp.j && !p.jWas ? EARLY : (p.early || 0) - DT;
         p.coyote = p.ground ? COYOTE : (p.coyote || 0) - DT;
-        if (p.early > 0 && p.coyote > 0) { p.vy = -JUMP; p.hold = p.slow ? 0 : JUMP_HOLD; p.coyote = p.early = 0; p.ground = false; p.rising = true; this.emit('jump', p.x, p.y, 0, p.i); }
+        if (p.early > 0 && p.coyote > 0) { p.vy = -leap; p.hold = p.slow ? 0 : JUMP_HOLD; p.coyote = p.early = 0; p.ground = false; p.rising = true; this.emit('jump', p.x, p.y, 0, p.i); }
         // hanging in a gap: jump kicks you back up
         p.kick = (p.kick || 0) - DT;
         if (inp.j && !p.jWas && p.hang > 0.25 && p.kick <= 0 && this.players.some((q) => q.ground && q.grip >= 0)) { p.vy = -KICK; p.hold = 0.07; p.kick = 0.45; p.early = 0; this.emit('kick', p.x, p.y, 0, p.i); }
-        if (p.hold > 0) { if (inp.j) { p.vy = -JUMP; p.hold -= DT; } else p.hold = 0; }
+        if (p.hold > 0) { if (inp.j) { p.vy = -leap; p.hold -= DT; } else p.hold = 0; }
         p.jWas = inp.j;
 
         // Let go early for a short hop. Hangs a moment at the top, then drops fast.
@@ -279,7 +286,7 @@
           fx -= gx; fy -= gy; tq -= a.rx * gy - a.ry * gx;
           p.hang = p.ground || up ? Math.max(0, p.hang - DT * 3) : (dy < -1 ? p.hang + DT : p.hang);
           if (p.hang > 0.5) p.hangTime += DT;
-          if ((p.ramp === 1 && Math.hypot(dx, dy) > 72) || p.hang > HANG_LIMIT) {
+          if ((p.ramp === 1 && Math.hypot(dx, dy) > 72 + this.perks.grip * 12) || p.hang > this.hangLimit) {
             p.grip = -1; p.hang = 0; p.tired = 0.7; p.slips++; this.emit('slip', p.x, p.y - PH, 0, p.i);
           }
         } else p.hang = 0;
@@ -291,7 +298,7 @@
       }
       if (this.players.filter((p) => p.grip >= 0).length > 1) { // two or more carriers steady it a little
         const up = o.flip ? Math.PI : 0, off = Math.atan2(Math.sin(o.a - up), Math.cos(o.a - up));
-        tq -= (off * 30 + o.va * 5) * o.I;
+        const k = 1 + 0.5 * this.perks.steady; tq -= (off * 30 + o.va * 5) * k * o.I;
       }
       o.vx += fx / o.m * DT; o.vy += fy / o.m * DT; o.va += tq / o.I * DT;
       o.va *= 1 - 0.9 * DT; o.vx *= 1 - (0.15 + this.drag) * DT; o.vy *= 1 - this.drag * DT;
@@ -305,8 +312,14 @@
       }
       this.tapes.forEach((q, i) => {
         if (this.got >> i & 1 || !this.players.some((p) => Math.hypot(p.x - q.x, p.y - PH / 2 - q.y) < 48)) return;
-        this.got |= 1 << i; this.health = Math.min(100, this.health + 15); this.emit('tape', q.x, q.y);
+        this.got |= 1 << i; this.health = Math.min(100, this.health + 15 + 10 * this.perks.tape); this.emit('tape', q.x, q.y);
       });
+      const near = 44 + 45 * this.perks.magnet;
+      for (const q of this.coins) if (!q.got && Math.abs(q.x - o.x) < 700) {
+        let p = this.players.find((k) => Math.abs(k.x - q.x) < near && Math.abs(k.y - PH / 2 - q.y) < near + 8);
+        if (!p && Math.abs(o.x - q.x) < o.w / 2 && Math.abs(o.y - q.y) < o.h / 2 + 8) p = this.players.reduce((a, b) => (Math.abs(b.x - q.x) < Math.abs(a.x - q.x) ? b : a)); // the cargo swept it up
+        if (p) { q.got = true; p.coins = (p.coins || 0) + (q.gem ? 5 : 1); this.emit(q.gem ? 'gem' : 'coin', q.x, q.y, 0, p.i); }
+      }
       for (const q of this.portals) if (Math.abs(o.x - q.x) < 30 && o.y < q.y && o.y > q.y - 330) { // the whole team goes through together
         const dx = q.tx - q.x, dy = q.ty - q.y; o.x += dx; o.y += dy;
         for (const p of this.players) { p.x = q.tx + Math.max(-220, Math.min(220, p.x - q.x)); p.y = Math.min(p.y + dy, q.ty); }
@@ -327,7 +340,7 @@
       if (caught || o.y > this.pit || this.players.every((p) => p.y > this.pit)) {
         this.drops++; this.emit('pit', o.x, this.brink);
         for (const p of this.players) if (p.y > this.brink) p.falls++;
-        this.hurt(18); if (this.state === 'play') this.spawn();
+        this.hurt(18 * 0.55 ** this.perks.chute); if (this.state === 'play') this.spawn();
       }
       const next = this.checkpoints[this.check + 1];
       if (next && o.x > next && o.y < this.floorAt(next)) { this.check++; this.emit('check', next, o.y); }
@@ -434,5 +447,5 @@
       }
     }
   }
-  return { Game, CARGO, DT, PW, PH, HANG_LIMIT };
+  return { Game, CARGO, PERKS, DT, PW, PH, HANG_LIMIT };
 });

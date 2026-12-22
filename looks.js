@@ -3,15 +3,18 @@
 const Looks = ((make) => ({ make }))(({ ctx, box, disc, line, rnd, calm }) => {
   const COLORS = [['Red', '#e8402c', '#b32718'], ['Blue', '#2d5fe0', '#1e43a8'], ['Yellow', '#ffd21f', '#d9a400'], ['Pink', '#f58ac0', '#cc5c97'], ['Green', '#3fae4f', '#2a7f39'], ['Orange', '#ff8a1f', '#c9630a'], ['Purple', '#8a4fd8', '#6433a8'], ['Teal', '#1fb5a5', '#12867a'], ['White', '#f4f2ee', '#c4c0ba'], ['Black', '#3a3a46', '#24242e'], ['Lime', '#a6d62b', '#7ba312'], ['Brown', '#9a6238', '#6f4322']];
   const SKINS = ['#f2b48c', '#ffd9b8', '#d9935f', '#a8683f', '#7a4629', '#53301f', '#8fd16a', '#8fc7f0'];
-  const HATS = ['Cap', 'None', 'Beanie', 'Hard hat', 'Top hat', 'Crown', 'Cowboy hat', 'Chef hat', 'Wizard hat', 'Viking helmet', 'Propeller cap', 'Headphones', 'Halo', 'Devil horns', 'Party hat', 'Space helmet', 'Cat ears', 'Mohawk'];
-  const FACES = ['Nothing', 'Glasses', 'Sunglasses', 'Moustache', 'Beard', 'Eye patch', 'Clown nose', 'Bandit mask', 'Monocle', 'Blush'];
-  const OUTFITS = ['Plain', 'Stripes', 'Overalls', 'Safety vest', 'Suit', 'Superhero', 'Skeleton', 'Dots', 'Hawaiian', 'Football 10', 'Pirate', 'Robot'];
-  const BACKS = ['Nothing', 'Cape', 'Backpack', 'Jetpack', 'Angel wings', 'Bat wings', 'Balloon', 'Fox tail', 'Sword', 'Turtle shell'];
+  const HATS = ['Cap', 'None', 'Beanie', 'Hard hat', 'Top hat', 'Crown', 'Cowboy hat', 'Chef hat', 'Wizard hat', 'Viking helmet', 'Propeller cap', 'Headphones', 'Halo', 'Devil horns', 'Party hat', 'Space helmet', 'Cat ears', 'Mohawk', 'Traffic cone', 'Duck', 'Pumpkin', 'Unicorn horn', 'TV head', 'Hair on fire'];
+  const FACES = ['Nothing', 'Glasses', 'Sunglasses', 'Moustache', 'Beard', 'Eye patch', 'Clown nose', 'Bandit mask', 'Monocle', 'Blush', '3D glasses', 'Heart glasses', 'Robot visor'];
+  const OUTFITS = ['Plain', 'Stripes', 'Overalls', 'Safety vest', 'Suit', 'Superhero', 'Skeleton', 'Dots', 'Hawaiian', 'Football 10', 'Pirate', 'Robot', 'Bee', 'Rainbow', 'Galaxy', 'Solid gold'];
+  const BACKS = ['Nothing', 'Cape', 'Backpack', 'Jetpack', 'Angel wings', 'Bat wings', 'Balloon', 'Fox tail', 'Sword', 'Turtle shell', 'Wind-up key', 'Boombox', 'Butterfly wings', 'Rainbow cape'];
+  // These have to be bought with coins.
+  const PRICE = { 'Traffic cone': 40, Duck: 70, Pumpkin: 100, 'Unicorn horn': 150, 'TV head': 250, 'Hair on fire': 400, '3D glasses': 40, 'Heart glasses': 80, 'Robot visor': 160, Bee: 80, Rainbow: 150, Galaxy: 250, 'Solid gold': 500, 'Wind-up key': 60, Boombox: 120, 'Butterfly wings': 200, 'Rainbow cape': 300 };
   const PARTS = { hat: HATS, face: FACES, outfit: OUTFITS, back: BACKS }, SIZE = { color: COLORS.length, skin: SKINS.length, hat: HATS.length, face: FACES.length, outfit: OUTFITS.length, back: BACKS.length }, KEYS = Object.keys(SIZE);
   const pack = (l) => KEYS.map((k) => l[k]);
   // Turns saved or received numbers into a safe look; anything odd becomes the default.
   const unpack = (a, color = 0) => Object.fromEntries(KEYS.map((k, i) => { const v = Array.isArray(a) ? a[i] : undefined; return [k, Number.isInteger(v) && v >= 0 && v < SIZE[k] ? v : k === 'color' ? color : 0]; }));
-  const random = () => Object.fromEntries(KEYS.map((k) => [k, Math.random() * SIZE[k] | 0]));
+  const random = (owned) => Object.fromEntries(KEYS.map((k) => { let v; do v = Math.random() * SIZE[k] | 0; while (PARTS[k] && !owned(PARTS[k][v])); return [k, v]; }));
+  const RAIN = ['#e8402c', '#ff8a1f', '#ffd21f', '#3fae4f', '#2d9fe0', '#8a4fd8'];
   const poly = (c, ...pts) => { const g = ctx(); g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
   const oval = (c, x, y, a, b, from = 0, to = 7) => { const g = ctx(); g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, 0, from, to); g.fill(); };
   const INK = '#36213f';
@@ -28,6 +31,10 @@ const Looks = ((make) => ({ make }))(({ ctx, box, disc, line, rnd, calm }) => {
     if (l.back === 7) { g.save(); g.translate(-10, -14); g.rotate(fl * 0.06); oval('#ff8a1f', -14, -7, 16, 7.5); oval('#fff', -26, -9, 6, 5); g.restore(); }
     if (l.back === 8) { g.save(); g.translate(-8, -28); g.rotate(-0.75); box('#dfe5ea', -3, -2, 6, 36, 2); box('#ffd21f', -9, -6, 18, 5, 2); box('#8a5a34', -2.5, -17, 5, 12, 2); g.restore(); }
     if (l.back === 9) { oval('#2f7a4a', -14, -24, 11, 15); for (const [x, y] of [[-17, -30], [-19, -21], [-15, -14]]) disc('#59b06f', x, y, 3.4); }
+    if (l.back === 10) { g.save(); g.translate(-15, -24); box('#b9c2cc', -9, -2.5, 11, 5, 2); g.translate(-14, 0); g.scale(1, calm ? 1 : Math.cos(t * 3)); g.strokeStyle = '#ffd21f'; g.lineWidth = 4.5; for (const s of [-1, 1]) { g.beginPath(); g.arc(0, s * 7, 6, 0, 7); g.stroke(); } g.restore(); }
+    if (l.back === 11) { const k = calm ? 0 : Math.abs(Math.sin(t * 8)) * 1.5; box('#3a3a46', -36, -38, 26, 20, 4); box('#8d99a8', -32, -43, 18, 3, 1); for (const x of [-30, -17]) { disc('#b9c2cc', x, -27, 5 + k * 0.5); disc('#e8402c', x, -27, 2.4 + k * 0.4); } }
+    if (l.back === 12) { const f = calm ? 1 : 0.75 + Math.sin(t * 7) * 0.25; g.save(); g.translate(-8, -28); g.scale(f, 1); for (const [q, x, y, a, b] of [['#ff6fae', -17, -12, 15, 11], ['#8a4fd8', -14, 9, 12, 9], ['#ffd21f', -18, -12, 8, 5], ['#59c8ff', -15, 9, 6, 4]]) oval(q, x, y, a, b); g.restore(); }
+    if (l.back === 13) RAIN.forEach((q, i) => { const a = i / 6, b = (i + 1) / 6, x0 = -6 + a * 12, x1 = -6 + b * 12, e0 = -26 - move * 14 + a * 24, e1 = -26 - move * 14 + b * 24; poly(q, [x0, -36], [x1 + 0.5, -36], [e1 + 0.5, -8 + fl * (1 - b)], [e0, -8 + fl * (1 - a)]); });
   }
   function body(l) {
     const [, c, d] = COLORS[l.color], g = ctx(), o = l.outfit; g.save(); g.beginPath(); g.roundRect(-14, -36, 28, 25, 8); g.clip();
@@ -43,6 +50,10 @@ const Looks = ((make) => ({ make }))(({ ctx, box, disc, line, rnd, calm }) => {
     if (o === 9) { box('#fff', -14, -36, 28, 4); box('#fff', 9, -36, 5, 25); g.fillStyle = '#fff'; g.font = '14px "Bowlby One",Impact'; g.textAlign = 'center'; g.fillText('10', -1, -17); }
     if (o === 10) { for (const y of [-36, -28, -20, -12]) box('#fff', -14, y, 28, 4); box('#6f4322', -14, -36, 9, 25); box('#6f4322', 9, -36, 6, 25); box('#2b1a22', -14, -17, 28, 4); box('#ffd21f', -1, -18, 6, 6, 1); }
     if (o === 11) { box('#b9c2cc', -14, -36, 28, 25); box('#8d99a8', -14, -15, 28, 4); box(INK, -7, -32, 16, 10, 2); disc('#ff4a5e', -3, -27, 1.8); disc('#ffd21f', 1.5, -27, 1.8); disc('#59d08a', 6, -27, 1.8); }
+    if (o === 12) { box('#ffd21f', -14, -36, 28, 25); for (const y of [-32, -24, -16]) box('#2b2230', -14, y, 28, 4); }
+    if (o === 13) RAIN.forEach((q, i) => box(q, -14, -36 + i * 4.2, 28, 4.5));
+    if (o === 14) { box('#1c1547', -14, -36, 28, 25); oval('#6a3fb8', 2, -24, 13, 5); oval('#d86fd0', 2, -24, 7, 2.5); for (let i = 0; i < 11; i++) disc('#fff', -12 + rnd(i) * 25, -35 + rnd(i + 20) * 23, 0.7 + rnd(i + 5)); }
+    if (o === 15) { box('#ffc21f', -14, -36, 28, 25); poly('#fff3b0', [-12, -11], [-4, -36], [2, -36], [-6, -11]); box('#d99a12', -14, -17, 28, 3); disc('#fff', 7, -29, 2); }
     if (o < 3 || o === 5 || o === 7 || o === 8) { g.globalAlpha = 0.55; box(d, -14, -36, 7, 26); g.globalAlpha = 1; } g.restore();
   }
   function face(l) {
@@ -57,8 +68,19 @@ const Looks = ((make) => ({ make }))(({ ctx, box, disc, line, rnd, calm }) => {
     if (f === 8) { g.strokeStyle = '#ffd21f'; g.lineWidth = 1.7; g.beginPath(); g.arc(8, -40, 5, 0, 7); g.stroke(); line('#ffd21f', 1.2, [8, -35], [4, -26]); }
     if (f === 9) { disc('#ff7a9a99', -3.5, -36, 2.8); disc('#ff7a9a99', 10, -36, 2.6); }
   }
+  function eyewear(f) {
+    if (f === 10) { box('#fff', -6, -45, 21, 9, 2); box('#ff3b4e', -4, -43.500, 8, 6); box('#2fb8ff', 6, -43.500, 8, 6); line('#fff', 2, [-12, -42], [-5, -42]); }
+    if (f === 11) { for (const x of [0, 9.5]) { disc('#ff3f7f', x - 2, -42, 3); disc('#ff3f7f', x + 2, -42, 3); poly('#ff3f7f', [x - 4.9, -41], [x + 4.9, -41], [x, -35]); } line('#ff3f7f', 1.8, [-12, -42], [-4, -42]); }
+    if (f === 12) { box('#4a5568', -9, -46, 24, 10, 4); box('#ff3b4e', -6, -43, 20, 4, 2); disc('#fff', 7, -41, 1.8); }
+  }
   function hat(l, t) {
-    const [, c, d] = COLORS[l.color], h = l.hat, g = ctx();
+    const [, c, d] = COLORS[l.color], h = l.hat, g = ctx(); eyewear(l.face);
+    if (h === 18) { box('#d8590f', -16, -50, 32, 5, 2); poly('#ff7a1f', [-11, -50], [11, -50], [3, -78], [-3, -78]); poly('#fff', [-8, -58], [8, -58], [6, -65], [-6, -65]); }
+    if (h === 19) { oval('#ffd21f', -2, -57, 13, 7.5); poly('#ffd21f', [-12, -58], [-20, -66], [-8, -63]); disc('#ffd21f', 7, -67, 7); poly('#ff8a1f', [12, -69], [21, -66], [12, -64]); disc(INK, 9, -69, 1.6); }
+    if (h === 20) { oval('#ff8a1f', 0, -43, 16, 15); for (const x of [-9, 9]) oval('#e06f0c', x, -43, 4, 13); box('#3f7a2f', -2, -64, 5, 8, 2); poly('#36213f', [-3, -43], [4, -43], [0, -49]); poly('#36213f', [7, -43], [14, -43], [10, -49]); poly('#36213f', [-4, -38], [14, -38], [10, -33], [0, -33]); }
+    if (h === 21) { poly('#fff', [-1, -51], [8, -50], [9, -75]); line('#ff9cc8', 2, [1, -56], [8, -58]); line('#ff9cc8', 2, [4, -63], [9, -65]); for (let i = 0; i < 4; i++) disc(RAIN[i + 2], -6 - i * 2.4, -51 + i * 5, 5); }
+    if (h === 22) { box('#4a3a34', -17, -58, 34, 30, 5); box('#8ff0dc', -13, -54, 22, 22, 4); const b = !calm && t % 3 < 0.15 ? 1 : 4; box(INK, -7, -47, 3, b, 1); box(INK, 1, -47, 3, b, 1); line(INK, 2, [-7, -39], [-2, -36.500], [4, -39]); disc('#ffd21f', 13, -50, 2); disc('#e8402c', 13, -43, 2); line('#4a3a34', 2, [-3, -58], [-10, -70]); line('#4a3a34', 2, [2, -58], [9, -70]); }
+    if (h === 23) for (const [q, k] of [['#ff4a1f', 1], ['#ff9b3d', 0.7], ['#ffe27a', 0.4]]) for (let i = -2; i < 3; i++) { const j = calm ? 0 : Math.sin(t * 13 + i * 2) * 4; poly(q, [i * 5 * k - 5, -48], [i * 5 * k + 5, -48], [i * 5 * k + j * k, -50 - (24 - Math.abs(i) * 5) * k - j]); }
     if (h === 0) { box(c, -13, -55, 26, 11, 6); box(d, 3, -48, 16, 5, 2); }
     if (h === 2) { oval(c, 0, -47, 13, 12, Math.PI, 0); box(d, -13.5, -50, 27, 6, 3); disc('#fff', 0, -60, 4.5); }
     if (h === 3) { oval('#ffd21f', 0, -47, 14, 12, Math.PI, 0); box('#d9a400', -3, -59, 6, 11, 2); box('#ffd21f', -16, -49, 34, 4, 2); }
@@ -109,5 +131,5 @@ const Looks = ((make) => ({ make }))(({ ctx, box, disc, line, rnd, calm }) => {
       for (const s of [-1, 1]) { oval('#2b2230', hx + s * 23, -h * 0.26, 10, 6); poly('#ffe9b8', [hx + s * 8, -h * 0.36], [hx + s * 17, -h * 0.35], [hx + s * 17, -h * 0.5]); } box('#fbf7f2', hx - 18, -h * 0.4, 36, 48, 15); oval('#ffb3c4', hx, h * 0.03, 20, 12); disc('#b8607a', hx - 7, h * 0.02, 3); disc('#b8607a', hx + 7, h * 0.02, 3); const wide = health < 60 || k ? 6.5 : 5; for (const s of [-8, 8]) { disc('#fff', hx + s, -h * 0.2, wide); disc('#2b2230', hx + s + 1, -h * 0.2, 2.6); } line('#e8402c', 4, [hx - 15, h * 0.17], [hx + 13, h * 0.17]); disc('#ffd21f', hx, h * 0.22, 6);
     },
   };
-  return { COLORS, SKINS, PARTS, KEYS, pack, unpack, random, back, body, face, hat, cargo };
+  return { COLORS, SKINS, PARTS, PRICE, KEYS, pack, unpack, random, back, body, face, hat, cargo };
 });
