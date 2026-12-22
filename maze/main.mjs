@@ -182,8 +182,18 @@ function happened(e) {
 
 // ---------- keys and mouse ----------
 const keys = {}; let fire = false, tap = false, look = [0, 0], want = -1, dragMap = null; const K = (...c) => c.some((k) => keys[k]);
-// Some browsers refuse to capture the mouse. Then the view follows the pointer, and keeps turning while it rests near the left or right edge.
-let free = false, ptr = 0; const lockMouse = (click) => { const c = $('c'), no = () => { if (click) { if (!free) note('Your browser keeps the pointer visible. Rest it near an edge to keep turning', 6); free = true; } else if (!free) note('Click the game to look around', 5); }; if (document.pointerLockElement) return; try { const p = c.requestPointerLock(); p?.catch?.(no); } catch { no(); } };
+// Some browsers can't capture the mouse at all. Only then does the view follow the visible pointer, and keep turning while it rests near the left or right edge.
+let free = false, ptr = 0, asking = false; async function lockMouse(click, again = true) {
+  const c = $('c'); if (document.pointerLockElement || asking) return; asking = true; let bad = null;
+  try { if (!c.requestPointerLock) throw new DOMException('', 'WrongDocumentError'); try { await c.requestPointerLock({ unadjustedMovement: true }); } catch (e) { if (e.name !== 'NotSupportedError') throw e; await c.requestPointerLock(); } } catch (e) { bad = e; } asking = false; if (!bad) return;
+  if (click && bad.name === 'WrongDocumentError') { if (!free) note('Your browser keeps the pointer visible. Rest it near an edge to keep turning', 6); free = true; return; }
+  if (click && again) setTimeout(() => { if (running()) lockMouse(true, false); }, 1400); else if (!free) note('Click the game to look around', 5); // browsers refuse for about a second after Escape
+}
+// Browsers sometimes report one huge false movement, often the opposite way, when they put the hidden pointer back in the middle. Leave those out.
+const hand = { x: 0, y: 0, at: 0, skipped: false }; function steady(mx, my, now) {
+  const old = now - hand.at > 120, x = old ? 0 : hand.x, y = old ? 0 : hand.y, jump = Math.hypot(mx - x, my - y); hand.at = now;
+  if (!hand.skipped && jump > 110 && jump > 4 * Math.hypot(x, y)) { hand.skipped = true; return false; } hand.skipped = false; hand.x = mx; hand.y = my; return true;
+}
 document.addEventListener('pointerlockerror', () => {}); const aiming = () => running() && (free || !!document.pointerLockElement);
 const running = () => !!sim && !sheet && myRole() === 'runner' && ['build', 'run'].includes(room.phase);
 addEventListener('keydown', (e) => {
@@ -196,10 +206,10 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; fire = false; });
 const c = $('c'), xy = (e) => [e.clientX, e.clientY]; c.addEventListener('contextmenu', (e) => e.preventDefault());
 c.addEventListener('pointerdown', (e) => { Sound.start(); if (running()) { if (!aiming()) { lockMouse(true); return; } if (e.button === 0) fire = tap = true; if (e.button === 2) keys.KeyF = true; return; } if (sheet) return; c.setPointerCapture(e.pointerId); if (e.button === 1) { dragMap = xy(e); e.preventDefault(); return; } if (editing()) { hover = near(...xy(e)); press(hover, e.button === 2); hint(); } else if (room?.phase === 'run' && sim && view.mode === 'top' && e.button === 0) { const q = view.pick(...xy(e)); if (q) clickMap(q); } });
-c.addEventListener('pointermove', (e) => { ptr = e.clientX / innerWidth * 2 - 1; if (aiming()) { const k = 0.0021 * prefs.mouse, p = sim.p, mx = clamp(e.movementX, -300, 300), my = clamp(e.movementY, -300, 300); p.yaw -= mx * k; p.pitch = clamp(p.pitch - my * k, -1.45, 1.45); look[0] += mx; look[1] += my; return; } if (dragMap) { const f = view.top.d / view.h * 0.9; view.top.x -= (e.clientX - dragMap[0]) * f; view.top.z -= (e.clientY - dragMap[1]) * f; dragMap = xy(e); return; } if (!editing()) return; const to = xy(e), from = c.last || to; if (stroke) { const steps = Math.min(60, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 6)); for (let i = 1; i <= steps; i++) brush(near(from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps)); } c.last = to; hover = near(...to); hint(); });
+c.addEventListener('pointermove', (e) => { ptr = e.clientX / innerWidth * 2 - 1; if (aiming()) { const k = 0.0021 * prefs.mouse, p = sim.p, mx = clamp(e.movementX, -300, 300), my = clamp(e.movementY, -300, 300); if (!steady(mx, my, performance.now())) return; p.yaw -= mx * k; p.pitch = clamp(p.pitch - my * k, -1.45, 1.45); look[0] += mx; look[1] += my; return; } if (dragMap) { const f = view.top.d / view.h * 0.9; view.top.x -= (e.clientX - dragMap[0]) * f; view.top.z -= (e.clientY - dragMap[1]) * f; dragMap = xy(e); return; } if (!editing()) return; const to = xy(e), from = c.last || to; if (stroke) { const steps = Math.min(60, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 6)); for (let i = 1; i <= steps; i++) brush(near(from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps)); } c.last = to; hover = near(...to); hint(); });
 addEventListener('pointerup', (e) => { if (e.button === 0) fire = false; if (e.button === 2) keys.KeyF = false; dragMap = null; if (stroke) { if (undo.at(-1) === JSON.stringify(maze)) undo.pop(); stroke = null; if (editing()) drawTools(); } });
 c.addEventListener('wheel', (e) => { e.preventDefault(); if (aiming()) want = (sim.p.w + (e.deltaY > 0 ? 1 : 2)) % 3; else if (view.mode === 'top') view.top.d = clamp(view.top.d * (e.deltaY > 0 ? 1.1 : 0.9), 18, 110); }, { passive: false });
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) free = false; else if (running()) show('pause'); }); addEventListener('resize', () => view.size(innerWidth, innerHeight));
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { free = false; hand.at = 0; hand.skipped = false; } else if (running()) show('pause'); }); addEventListener('resize', () => view.size(innerWidth, innerHeight));
 const resume = () => { show(''); if (running()) lockMouse(true); };
 
 // ---------- the Runner's display ----------
