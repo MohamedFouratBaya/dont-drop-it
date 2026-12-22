@@ -52,7 +52,7 @@ function got(f, m) {
   if (m.t === 'room' && f === net.host && m.room) { const q = m.room, ids = (v) => (net.peers.has(v) ? v : null); if (!['lobby', 'build', 'run', 'end'].includes(q.phase)) return; const set = cleanSet(q.set); room = { phase: q.phase, set, roles: { architect: ids(q.roles?.architect), runner: ids(q.roles?.runner), oracle: ids(q.roles?.oracle) }, left: +q.left || 0, round: q.round | 0, seed: q.seed | 0, wins: q.wins || {}, result: q.result || null, maze: q.maze === undefined ? room.maze : q.maze && cleanMaze(q.maze, SIZES[set.size], set) }; apply(); }
   if (m.t === 'role' && isHost() && room.phase === 'lobby' && Object.hasOwn(ROLES, m.r)) { const mine = Object.keys(ROLES).find((r) => by(r)), other = room.roles[m.r]; if (mine) room.roles[mine] = other; if (mine || !other) room.roles[m.r] = f; share(); }
   if (m.t === 'maze' && by('architect') && room.phase === 'build') { room.maze = cleanMaze(m.maze, SIZES[room.set.size], room.set); if (myRole() === 'oracle') view.refresh({ ...room.maze, things: [] }); if (m.done && isHost()) begin(); }
-  if (m.t === 's' && f === boss() && sim && !amBoss() && scene.startsWith('run')) { if (sim.load(m.s)) sim.fed = true; for (const e of Array.isArray(m.ev) ? m.ev.slice(0, 90) : []) if (Array.isArray(e)) happened(e); }
+  if (m.t === 's' && f === boss() && sim && !amBoss() && scene.startsWith('run')) { if (Number.isFinite(m.s?.t) && m.s.t > (tape.at(-1)?.s.t ?? heading)) tape.push(m); }
   if (m.t === 'act' && amBoss() && sim && (by('oracle') ? ['scan', 'supply', 'pulse'] : by('architect') ? ['dark', 'frenzy', 'ambush'] : []).includes(m.k)) sim.power(m.k, m.x | 0, m.z | 0);
   if (m.t === 'solve' && amBoss() && sim && by('oracle')) sim.seal(m.i | 0);
   if (m.t === 'ping' && by('oracle') && Number.isFinite(m.x) && Number.isFinite(m.z) && sim) { view.ping(m.x, m.z); sfx('ping'); }
@@ -89,7 +89,7 @@ function enter() {
     else { maze = room.maze ? cleanMaze(room.maze, n, set) : empty(n); view.build(role === 'architect' ? maze : { ...maze, things: [] }, set.theme); view.squash = 0.4; }
     if (role === 'architect') { undo = []; tool = 'wall'; drawTools(); view.fit(254, 0); } else if (!eyes) { view.fit(0, 340); practise(); note('Walls go up as the Architect builds. Practise the locks meanwhile.', 8); }
   } else {
-    maze = room.maze; sim = new Sim(maze, set, room.seed, { oracle: !!room.roles.oracle }); view.build(maze, set.theme); view.rise = 0; if (!eyes) view.squash = 0.55; events = []; overSent = false; seen = new Set(); cool = { scan: 0, supply: 15, pulse: 10 }; energy = 40; ambushes = 3; if (!eyes) deck(role); sfx('begin');
+    maze = room.maze; sim = new Sim(maze, set, room.seed, { oracle: !!room.roles.oracle }); view.build(maze, set.theme); view.rise = 0; if (!eyes) view.squash = 0.55; events = []; overSent = false; tape = []; heading = -1; clock = 0; behind = 0.16; seen = new Set(); cool = { scan: 0, supply: 15, pulse: 10 }; energy = 40; ambushes = 3; if (!eyes) deck(role); sfx('begin');
     note({ runner: 'Wake the three locks, then get out', oracle: 'Guide the Runner to the three locks', architect: 'They are in. Make it hurt' }[role] || 'You are watching this run', 6);
   }
   view.mode = eyes ? 'eyes' : 'top'; view.top.tilt = phase === 'build' ? 1.32 : 1.2; view.grid.visible = phase === 'build' && !eyes; Sound.state.top = !eyes; $('runnerHud').hidden = !eyes; $('locks').hidden = phase === 'build'; $('map').hidden = phase === 'build' || !!room.roles.oracle; $('tools').hidden = $('under').hidden = !(phase === 'build' && role === 'architect'); show(''); if (eyes) lockMouse();
@@ -156,6 +156,21 @@ function puzzles() { // open the panel for the first lock that waits for an answ
   $('puz').firstElementChild.textContent = `Lock ${i + 1}: ${NAMES[kindOf(room.seed, i)]}`; puzzle($('puz').lastElementChild, room.seed, i, () => { (sim.sent ||= [])[i] = sim.t; tell(boss(), { t: 'solve', i }); $('puz').hidden = true; }, sfx);
 }
 
+// ---------- watching ----------
+// Messages arrive unevenly, so the watchers run a fraction of a second behind and play them back at a steady pace.
+let tape = [], heading = -1, clock = 0, behind = 0.16;
+function watch(dt) {
+  if (!tape.length && heading < 0) return; const newest = tape.at(-1)?.s.t ?? heading, lag = newest - clock; if (heading < 0 || lag > 1.5) { clock = Math.max(0, newest - behind); while (tape.length > 1 && tape[1].s.t <= clock) for (const e of tape.shift().ev || []) if (e?.[0] !== 'step' && e?.[0] !== 'shot') tellOf(e); }
+  behind = Math.max(0.14, behind - dt * 0.004); clock += dt * (1 + clamp((lag - behind) * 1.2, -0.2, 0.35));
+  while (tape.length && (heading < 0 || clock >= heading)) { if (sim.fed) sim.glide(0, 1); const m = tape.shift(); if (!sim.load(m.s)) continue; heading = m.s.t; if (!sim.fed) { sim.fed = true; sim.glide(0, 1); } for (const e of Array.isArray(m.ev) ? m.ev.slice(0, 90) : []) tellOf(e); }
+  if (clock > heading && !tape.length) { clock = heading; behind = Math.min(0.5, behind + dt * 0.5); } // ran out: stay a little further behind from now on
+  const rest = heading - clock + dt; sim.glide(dt, rest > 0 ? clamp(dt / rest, 0, 1) : 1); sim.t = clock;
+}
+const tellOf = (e) => { if (Array.isArray(e)) happened(e); };
+// The rules move in steps of 1/60 s and the screen has its own pace: draw everything in between two steps, then put it back.
+const movers = () => [sim.p, ...sim.enemies, ...sim.bolts], mark = () => { for (const o of movers()) { o.px = o.x; o.py = o.y; o.pz = o.z; } };
+function between(f) { const k = clamp(lead / DT, 0, 1), list = movers().filter((o) => o.px !== undefined && Math.hypot(o.x - o.px, o.z - o.pz) < 2), keep = list.map((o) => [o.x, o.y, o.z]); for (const o of list) { o.x = o.px + (o.x - o.px) * k; o.z = o.pz + (o.z - o.pz) * k; if (o.y !== undefined) o.y = o.py + (o.y - o.py) * k; } f(); list.forEach((o, i) => { [o.x, o.y, o.z] = keep[i]; if (o.y === undefined) delete o.y; }); }
+
 // ---------- what happens during the run ----------
 const FAR = new Set(['step', 'jump', 'land', 'swap', 'dry', 'reload', 'slash', 'hurt', 'dark', 'frenzy', 'died']);
 let hurtAt = 0, hurtFrom = 0, markAt = 0;
@@ -214,14 +229,14 @@ function update(dt) {
   if (mine && phase !== 'end') {
     const p = sim.p; if (role === 'runner') { const on = !sheet; p.in = { x: on ? K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') : 0, z: on ? K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') : 0, run: on && K('ShiftLeft', 'ShiftRight'), jump: on && K('Space'), fire: on && (fire || tap), reload: on && K('KeyR'), slash: on && K('KeyF', 'KeyV'), use: on && K('KeyE'), w: want >= 0 ? want : undefined }; want = -1; tap = false; }
     if (free && aiming() && Math.abs(ptr) > 0.72) p.yaw -= Math.sign(ptr) * (Math.abs(ptr) - 0.72) * 9 * dt;
-    for (lead = Math.min(lead + dt, 1.2); lead >= DT; lead -= DT) { if (role !== 'runner') p.in = bot(sim); sim.step(); p.in.w = undefined; }
+    for (lead = Math.min(lead + dt, 1.2); lead >= DT; lead -= DT) { if (role !== 'runner') p.in = bot(sim); mark(); sim.step(); p.in.w = undefined; }
     const ev = sim.events.splice(0); for (const e of ev) happened(e); if (phase === 'run') { for (const e of ev) if (events.length < 80 || e[0] !== 'step') events.push(e); if ((sendIn -= dt) <= 0) { sendIn = 0.066; post({ t: 's', s: sim.save(), ev: events.slice(0, 80) }); events = events.slice(80); } if (sim.state !== 'run' && !overSent) { overSent = true; post({ t: 's', s: sim.save(), ev: events }); tell(net.host, { t: 'over', state: sim.state, why: sim.why, time: sim.t, kills: sim.kills, hurt: Math.round(sim.taken), locks: sim.sealed.filter(Boolean).length }); } }
-  } else if (sim.fed && phase === 'run') sim.glide(dt); if (!room || !sim) return;
+  } else if (phase === 'run') watch(dt); if (!room || !sim) return;
   if (phase === 'run') { for (const k in cool) cool[k] = Math.max(0, cool[k] - dt); energy = Math.min(100, energy + dt * 2.4); puzzles(); } const p = sim.p; let heat = 0; for (const e of sim.enemies) if (e.hunt > 0) heat += clamp(1.2 - Math.hypot(e.x - p.x, e.z - p.z) / 20, 0, 1) * (e.k === 'brute' ? 0.7 : 0.4); Object.assign(Sound.state, { x: p.x, z: p.z, yaw: p.yaw, heat: Math.min(1, heat + (sim.left < 30 && !sim.training ? 0.5 : 0) + (sim.open ? 0.4 : 0)) });
   if (view.mode === 'top' && !sheet) { const s = dt * view.top.d * 0.5; view.top.x += (K('ArrowRight') - K('ArrowLeft')) * s; view.top.z += (K('ArrowDown') - K('ArrowUp')) * s; }
 }
 let last = performance.now(), drawn = last;
-function frame(now) { requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, 1.2); last = now; drawn = now; update(dt); if (!view.L) return; view.draw(room && room.phase !== 'lobby' ? sim : null, Math.min(dt, 0.1), { look }); look = [0, 0]; if (room && room.phase !== 'lobby') hud(dt); }
+function frame(now) { requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, 1.2); last = now; drawn = now; update(dt); if (!view.L) return; const shown = room && room.phase !== 'lobby' ? sim : null, paint = () => view.draw(shown, Math.min(dt, 0.1), { look }); if (shown && (myRole() === 'runner' || amBoss())) between(paint); else paint(); look = [0, 0]; if (room && room.phase !== 'lobby') hud(dt); }
 setInterval(() => { const now = performance.now(); if (now - drawn > 220) { const dt = clamp((now - last) / 1000, 0, 1.2); last = now; update(dt); } }, 100); // a hidden tab gets no frames, but the others still need the run to go on
 
 // ---------- buttons ----------
@@ -230,5 +245,5 @@ on('bOnline', () => show('online')); on('bAlone', () => { net = { ws: null, id: 
 on('bHost', () => connect(newCode(), true)); on('bJoin', () => { const v = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(v)) connect(v, false); else $('say').textContent = 'A room code is four letters.'; }); on('bLeave', quit); on('bQuit', quit); on('bStart', () => { if (isHost()) start(false); }); on('bAgain', () => start(false)); on('bSwap', () => start(true)); on('bRoom', () => { room.phase = 'lobby'; room.maze = null; share(true); }); on('bResume', resume); on('bFull', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); });
 on('bCopy', () => { const link = `${location.origin}/maze/?room=${net.code}`; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => note('Invite link copied'), () => note(`Send your friends this link: ${link}`)); });
 for (const [id, k] of [['sMusic', 'music'], ['sFx', 'fx'], ['sMouse', 'mouse'], ['sQuality', 'quality']]) { $(id).value = prefs[k]; $(id).addEventListener('input', () => { prefs[k] = +$(id).value; store.set('prefs', prefs); Sound.start(); if (k === 'quality') { view.scale = 1; view.settled = false; view.pace = null; view.setQuality(prefs.quality); } else Sound.setVol({ music: prefs.music, fx: prefs.fx }); }); $(id).addEventListener('change', () => { if (k === 'fx') sfx('pick'); }); }
-$('name').value = store.get('name') || ''; view.size(innerWidth, innerHeight); title(); $('load').hidden = true; show('home'); const link = new URLSearchParams(location.search).get('room'); if (/^[A-Za-z]{4}$/.test(link || '')) { show('online'); $('code').value = link.toUpperCase(); $('say').textContent = 'Enter your name, then press Join.'; } requestAnimationFrame(frame);
+$('name').value = store.get('name') || ''; view.size(innerWidth, innerHeight); title(); await view.warm(); $('load').hidden = true; if (/swiftshader|basic render|llvmpipe|software/i.test(view.chip())) { $('slow').hidden = false; } show('home'); const link = new URLSearchParams(location.search).get('room'); if (/^[A-Za-z]{4}$/.test(link || '')) { show('online'); $('code').value = link.toUpperCase(); $('say').textContent = 'Enter your name, then press Join.'; } requestAnimationFrame(frame);
 window.DE = { get sim() { return sim; }, get room() { return room; }, get net() { return net; }, get maze() { return maze; }, view, keys, bot, near }; // for tests

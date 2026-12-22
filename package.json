@@ -1,6 +1,6 @@
 {
   "name": "dont-drop-it",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "main": "serve.js",
   "scripts": {

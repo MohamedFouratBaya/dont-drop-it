@@ -364,10 +364,10 @@ export class Sim {
     this.items.forEach((q, i) => { q.got = s.i?.[i] === '1'; }); this.drops = (s.d || []).slice(0, 60).filter((a) => ok(a, 3)).map(([k, x, z]) => ({ k: k ? 'health' : 'ammo', x, z }));
     if (Array.isArray(s.s)) { this.lit = [0, 1, 2].map((i) => !!s.s[0]?.[i]); this.sealed = [0, 1, 2].map((i) => !!s.s[1]?.[i]); } this.open = !!s.o; [this.dark, this.frenzy, this.kills] = (s.k || [0, 0, 0]).map(Number); return true;
   }
-  glide(dt) { // move everything between two messages
-    const k = 1 - Math.exp(-14 * dt), p = this.p; this.t += dt; if (p.nx !== undefined) { const ox = p.x, oz = p.z; p.x += (p.nx - p.x) * k; p.z += (p.nz - p.z) * k; p.yaw += turn(p.yaw, p.nyaw) * k; if (dt > 0) { p.vx = (p.x - ox) / dt; p.vz = (p.z - oz) / dt; } }
+  glide(dt, k = 1 - Math.exp(-14 * dt)) { // move everything between two messages; k is how much of the way
+    const p = this.p; this.t += dt; if (p.nx !== undefined) { const ox = p.x, oz = p.z; p.x += (p.nx - p.x) * k; p.z += (p.nz - p.z) * k; p.yaw += turn(p.yaw, p.nyaw) * k; if (dt > 0) { p.vx = (p.x - ox) / dt; p.vz = (p.z - oz) / dt; } }
     for (const e of this.enemies) { const ox = e.x, oz = e.z; e.hurt = Math.max(0, e.hurt - dt); if (Math.hypot(e.nx - e.x, e.nz - e.z) > 5) { e.x = e.nx; e.z = e.nz; } e.x += (e.nx - e.x) * k; e.z += (e.nz - e.z) * k; e.yaw += turn(e.yaw, e.nyaw) * k; e.walk += Math.hypot(e.x - ox, e.z - oz); }
-    for (const b of this.bolts) { b.x += (b.nx - b.x) * k * 1.4; b.y += (b.ny - b.y) * k * 1.4; b.z += (b.nz - b.z) * k * 1.4; }
+    for (const b of this.bolts) { b.x += (b.nx - b.x) * k; b.y += (b.ny - b.y) * k; b.z += (b.nz - b.z) * k; }
   }
 }
 
