@@ -114,7 +114,7 @@ def hair():
                 for z in ((a_, b_, b_ + 3), (a_, b_ + 3, a_ + 3)): z = z if np.dot(np.cross(W[z[1]] - W[z[0]], W[z[2]] - W[z[0]]), nn[z[0]]) > 0 else z[::-1]; T.append(tuple(count + k for k in z))
         count += m * 3
     def lock(d0, y0, d1, y1, k0, k1, w, s, curl=7.0, flick=0.0, part=None, m=9): # angles in degrees from the front, on side s
-        t = np.linspace(0, 1, m); ph = pick(0, 6.3); turn = pick(0.75, 1.25) * 2 * np.pi; y = y0 + (y1 - y0) * t + np.sin(t * turn + ph) * 2.0 * t; d = d0 + (d1 - d0) * sm(0, 1, t) ** 0.9 + (np.sin(t * turn + ph) - np.sin(ph)) * curl * (0.25 + 0.75 * t); k = k0 + (k1 - k0) * t ** 0.8 + np.sin(t * np.pi) * pick(0.02, 0.06) + np.sin(t * turn * 1.3 + ph) * 0.022 + flick * t ** 3; P = shell(R(d) * s, y, k)
+        t = np.linspace(0, 1, m); ph = pick(0, 6.3); turn = pick(0.75, 1.25) * 2 * np.pi; y = y0 + (y1 - y0) * t + np.sin(t * turn + ph) * 2.0 * t; y = np.maximum(y, 14); d = d0 + (d1 - d0) * sm(0, 1, t) ** 0.9 + (np.sin(t * turn + ph) - np.sin(ph)) * curl * (0.25 + 0.75 * t); k = k0 + (k1 - k0) * t ** 0.8 + np.sin(t * np.pi) * pick(0.02, 0.06) + np.sin(t * turn * 1.3 + ph) * 0.022 + flick * t ** 3; P = shell(R(d) * s, y, k)
         if part is not None: r = np.stack([np.full(m, CX + s * 1.0), np.full(m, crown(part) + 4.0), np.full(m, part)], 1); e = sm(0, 0.5, t)[:, None]; P = r * (1 - e) + P * e; P[:, 1] = np.maximum(P[:, 1] - np.sin(np.clip(t / 0.5, 0, 1) * np.pi) * pick(3, 7), crown(P[:, 2]) - 7)
         strand(P, w * pick(0.8, 1.25), int(rng.integers(0, 8)), pick(0.7, 1.3))
     ends = lambda d: np.interp(d, [0, 4, 8, 14, 20, 28, 40, 60, 75, 84, 100, 112, 125, 180], [64, 78, 110, 136, 142, 148, 156, 170, 178, 158, 156, 194, 232, 244]) # how far down the hair reaches
