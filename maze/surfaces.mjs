@@ -38,18 +38,6 @@ export function surface(kind, { glow = 0xffffff, strong = 5, metal = 0 } = {}) {
   const m = new T.MeshStandardMaterial({ map: canvas(C, true), normalMap: bumps(H, strong), roughnessMap: canvas(Q), metalness: metal, roughness: 1 }); if (lit) { m.emissiveMap = canvas(E, true); m.emissive = new T.Color(glow); m.emissiveIntensity = 2.2; }
   made.set(kind, m); return m;
 }
-const grains = new Map(); export function grain(kind) { // fine patterns for the models: [brightness or colour, height, roughness]
-  if (grains.has(kind)) return grains.get(kind);
-  const f = {
-    metal: (u, v) => { const n = fbm(u, v, 6, 201), fine = fbm(u, v, 80, 203, 2), rub = sm(0.6, 0.78, fbm(u, v, 9, 207)), scratch = sm(0.83, 0.93, cloud(u + v * 0.12, v, 190, 205) * 0.4 + cloud(u * 1, v, 14, 206) * 0.7); return [0.74 + n * 0.16 + rub * 0.14 + scratch * 0.1, fine * 0.5 - scratch * 0.5, 0.95 - rub * 0.36 - scratch * 0.2 + (fine - 0.5) * 0.25]; },
-    rubber: (u, v) => { const a = Math.abs(((u + v) * 14) % 1 - 0.5) * 2, b = Math.abs((((u - v) * 14) % 1 + 1) % 1 - 0.5) * 2, h = Math.min(a, b); return [0.7 + h * 0.4, sm(0.05, 0.4, h), 0.95 - h * 0.2]; },
-    wood: (u, v) => { const w = v + (fbm(u, v, 3, 221) - 0.5) * 0.22, n = 0.5 + 0.5 * Math.sin(w * PI2 * 9), fine = fbm(u * 0.25, v, 60, 223, 3), pore = sm(0.72, 0.85, cloud(u * 0.25, v, 120, 225)); return [0.5 + n * 0.3 + fine * 0.35 - pore * 0.3, -pore * 0.6 + fine * 0.2, 0.75 + n * 0.12]; },
-    cloth: (u, v) => { const a = Math.sin(u * PI2 * 48), b = Math.sin(v * PI2 * 48), w = Math.sin((u + v) * PI2 * 24) > 0 ? a : b; return [0.82 + w * 0.12 + fbm(u, v, 8, 231) * 0.15, w * 0.4, 0.95]; },
-    leather: (u, v) => { const [a, b] = cells(u, v, 30, 241), n = fbm(u, v, 5, 243), fold = sm(0, 0.22, b - a); return [0.7 + fold * 0.2 + n * 0.2, fold * 0.5, 0.95 - fold * 0.28]; },
-  }[kind], C = new Uint8ClampedArray(S * S * 4), Q = C.slice(), H = new Float32Array(S * S);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const [c, h, r] = f(x / S, y / S), i = (y * S + x) * 4; C[i] = C[i + 1] = C[i + 2] = c * 255; Q[i + 1] = r * 255; Q[i + 2] = 255; H[y * S + x] = h; C[i + 3] = Q[i + 3] = 255; }
-  const out = { map: canvas(C, true), normalMap: bumps(H, 2.5), roughnessMap: canvas(Q) }; grains.set(kind, out); return out;
-}
 let relief_; export function relief() { // the great hall around the maze is covered in a maze of its own
   if (relief_) return relief_; const m = generate(16, 4242, 0.2), H = new Float32Array(S * S).fill(0), k = S / 16;
   for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) for (let d = 0; d < 4; d++) if (wallAt(m, x, z, d)) { const [a, b, w, h] = [[x, z, 1, 0.24], [x + 0.76, z, 0.24, 1], [x, z + 0.76, 1, 0.24], [x, z, 0.24, 1]][d]; for (let j = b * k | 0; j < (b + h) * k; j++) for (let i = a * k | 0; i < (a + w) * k; i++) H[Math.min(S - 1, j) * S + Math.min(S - 1, i)] = 1; }

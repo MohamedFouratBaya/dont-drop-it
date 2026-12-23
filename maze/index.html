@@ -108,5 +108,5 @@ label.f{display:grid;gap:5px;margin-bottom:14px;color:var(--concrete);font-size:
 <div class="sheet" id="end" hidden><div class="room"><h2 id="endName"></h2><p id="endWhy"></p><dl id="endStats"></dl><p id="gain" style="margin-top:16px;font-weight:650;color:var(--runner)"></p><p id="score"></p><div class="act" id="endAct"><button class="go" id="bSwap">Swap roles and go again</button><button id="bAgain">Same roles again</button><button id="bRoom">Back to the room</button></div><p id="endWait" style="margin-top:14px"></p><div class="act" style="margin-top:12px"><button id="bShop3">Open the shop</button></div></div></div>
 <div id="load">Pouring the concrete…</div>
 <script type="module">
-try{await import('./main.mjs');}catch(e){console.error(e);const l=document.getElementById('load');l.hidden=false;l.textContent='Dead End needs a browser with WebGL 2 switched on. Try an up-to-date Chrome, Edge or Firefox.';}
+try{await import('./main.mjs');}catch(e){console.error(e);const l=document.getElementById('load');l.hidden=false;l.textContent=e.art?'The models did not load. Check your connection, then refresh the page.':'Dead End needs a browser with WebGL 2 switched on. Try an up-to-date Chrome, Edge or Firefox.';}
 </script></body></html>

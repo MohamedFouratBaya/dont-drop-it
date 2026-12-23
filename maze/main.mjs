@@ -1,12 +1,15 @@
 // Dead End: menus, rooms, the Architect's editor, and what each of the three players sees and does.
 // The Runner's computer works out the run and tells the others about it. The host's computer keeps the room.
 import { CELL, DIRS, TRAPS, ENEMIES, RIFT, WEAPONS, SIZES, THEMES, OPTIONS, DEFAULTS, DT, HOLD, ORDERS, POWERS, TOOLS, MORTAR, BEAM, cleanKit, priceOf, earned, pathTo, trimRoute, isLoop, cleanSet, cleanMaze, empty, inside, edge, wallAt, rim, solvable, taken, thingAt, spent, crowd, canPlace, generate, populate, Sim, bot } from './rules.mjs';
+import { load } from './models.mjs';
 import { View, LOOKS, PINGS } from './view.mjs';
 import { puzzle, kindOf, NAMES, isCode, codeOf, sign } from './puzzles.mjs';
 import * as Sound from './sound.mjs';
 const $ = (id) => document.getElementById(id), { sfx } = Sound, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mid = (c) => (c + 0.5) * CELL, any = () => Math.random() * 1e9 | 0;
 const el = (tag, text = '', css = '') => { const e = document.createElement(tag); e.textContent = text; e.className = css; return e; };
 const store = { get: (k) => { try { return JSON.parse(localStorage.getItem('deadend-' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('deadend-' + k, JSON.stringify(v)); } catch { /* private window */ } } };
+const parts = ['runner', 'hands', 'gauntlet', 'gun0', 'gun1', 'gun2', 'gun3', 'gun4', 'gun5', 'skitter', 'seeker', 'brute', 'ticker', 'effigy', 'warden', 'machines', 'works', 'props'];
+await load(parts, document.querySelector('meta[name=build]').content, (k) => { $('load').textContent = `Carving the statues… ${Math.round(k * 100)}%`; }); $('load').textContent = 'Pouring the concrete…';
 const prefs = { music: 0.5, fx: 0.8, mouse: 1, quality: 2, ...store.get('prefs') }, view = new View($('c')); view.setQuality(prefs.quality); Sound.setVol({ music: prefs.music, fx: prefs.fx });
 const ROLES = { architect: ['The Architect', 'Builds the maze against the clock, then makes trouble.', 'Empty: the computer builds'], runner: ['The Runner', 'Fights through the maze in first person.', 'Empty: the computer runs'], oracle: ['The Oracle', 'Guides from above and solves the locks.', 'Empty: locks open slowly'] };
 // ---------- money and equipment, kept in this browser ----------

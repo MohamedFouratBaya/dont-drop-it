@@ -7,9 +7,10 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5173, HOST = process.env.HOST || '0.0.0.0';
 const JS = 'text/javascript', FILES = { 'index.html': 'text/html', 'levels.js': JS, 'sim.js': JS, 'worlds.js': JS, 'looks.js': JS, 'net.js': JS, 'audio.js': JS };
 const MAZE = { 'maze/index.html': 'text/html', 'maze/rules.mjs': JS, 'maze/view.mjs': JS, 'maze/effects.mjs': JS, 'maze/models.mjs': JS, 'maze/surfaces.mjs': JS, 'maze/puzzles.mjs': JS, 'maze/sound.mjs': JS, 'maze/main.mjs': JS };
+for (const f of fs.readdirSync(path.join(__dirname, 'maze/art'))) if (/^[a-z0-9-]+\.(bin|webp)$/.test(f)) MAZE['maze/art/' + f] = f.endsWith('.bin') ? 'application/octet-stream' : 'image/webp'; // shapes and textures of the models
 
 // Everyone in a room must run the same version, or their levels and physics won't match.
-const build = (list) => crypto.createHash('sha256').update(Object.keys(list).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('')).digest('hex').slice(0, 12);
+const build = (list) => crypto.createHash('sha256').update(Object.keys(list).map((f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, f))).digest('hex')).join('')).digest('hex').slice(0, 12);
 const BUILD = build(FILES), MAZE_BUILD = build(MAZE);
 
 const packed = new Map(); // the 3D library is big, so it is sent compressed
@@ -19,12 +20,19 @@ function library(name, q, r) {
   if (packed.has(name)) return send(packed.get(name));
   fs.readFile(file, (e, raw) => { if (e) { r.writeHead(404); r.end('Not found'); return; } zlib.gzip(raw, (bad, zip) => { if (bad) { r.writeHead(500); r.end('Error'); return; } packed.set(name, { raw, zip }); send(packed.get(name)); }); });
 }
+// Models only change together with the game's version, which is in their address, so a browser may keep them.
+function art(name, type, q, r) {
+  const send = (d, zip) => { r.writeHead(200, { 'Content-Type': type, 'Cache-Control': q.url.includes('?v=' + MAZE_BUILD) ? 'public, max-age=31536000, immutable' : 'no-cache', Vary: 'Accept-Encoding', ...(zip ? { 'Content-Encoding': 'gzip' } : {}) }); r.end(d); }, zip = type !== 'image/webp' && /\bgzip\b/.test(q.headers['accept-encoding'] || '');
+  if (zip && packed.has(name)) return send(packed.get(name), true);
+  fs.readFile(path.join(__dirname, name), (e, d) => { if (e) { r.writeHead(500); r.end('Error'); return; } if (!zip) return send(d); zlib.gzip(d, (bad, z) => { if (bad) return send(d); packed.set(name, z); send(z, true); }); });
+}
 const web = require('http').createServer((q, r) => {
   let name = q.url.split('?')[0].slice(1) || 'index.html';
   if (name === 'maze') { r.writeHead(301, { Location: '/maze/' }); r.end(); return; }
   if (name === 'maze/') name = 'maze/index.html';
   const lib = /^three\/((?:three\.(?:module|core)|addons\/[a-z]+\/[A-Za-z]+)\.js)$/.exec(name); if (lib) { library(lib[1], q, r); return; }
   const type = Object.hasOwn(FILES, name) ? FILES[name] : Object.hasOwn(MAZE, name) ? MAZE[name] : ''; if (!type) { r.writeHead(404); r.end('Not found'); return; }
+  if (name.startsWith('maze/art/')) { art(name, type, q, r); return; }
   fs.readFile(path.join(__dirname, name), (e, d) => { r.writeHead(e ? 500 : 200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' }); r.end(e ? 'Error' : name.endsWith('.html') ? d.toString().replace('__BUILD__', name === 'index.html' ? BUILD : MAZE_BUILD) : d); });
 });
 
