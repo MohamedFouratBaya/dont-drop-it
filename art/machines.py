@@ -1,5 +1,6 @@
 # The machines and the armoured guards.
 from sculpt import *
+ln = facet
 def gem(p, rx, ry, rz, n=8, m=6, turn=0.0): # a ball made of flat faces: n around z, m from front to back
     x, y, z = p[:, 0] / F(rx), p[:, 1] / F(ry), p[:, 2] / F(rz); a = np.arctan2(y, x) - turn; st = 2 * np.pi / n; a = a - np.round(a / st) * st; r = ln(x, y) * np.cos(a); e = np.arctan2(z, r); st = np.pi / m; e = e - (np.floor(e / st) + 0.5) * st; return (ln(r, z) * np.cos(e) - 1) * F(min(rx, ry, rz))
 def block(p, front, side, ch=0.02): return join(poly(p[:, 0], p[:, 1], front), poly(p[:, 2], p[:, 1], side), ch) # cut from the front and from the side
@@ -96,13 +97,14 @@ def brute_foot(s):
 
 # ---------- ticker ----------
 def ball26(q, r): return np.maximum(np.maximum(q[:, 2], (q[:, 2] + q[:, 1]) * R2), q.sum(1) * F(0.57735)) - F(r) # a ball with 26 flat faces; q: the three distances from the middle, sorted
-def ticker_body(s):
+def ticker_body(s): # already a ball of 26 flat sides
+    from sculpt import ln
     p = s.p; q = np.sort(np.abs(p), 1); s.add(ball26(q, 0.302), 'black'); m = q[:, 2]; b = q[:, 1]; c = q[:, 0]
     s.add(join(ball26(q, 0.322), 0.05 - c, 0.012), 'hazard'); s.line(np.where(c > 0.05, c - 0.085, 1), 0.0022, 0.005); s.dent(np.maximum(0.105 - c, ln(p[:, 0], p[:, 1], p[:, 2]) - 0.4), 0.007, 'iron')
     for i in range(3): r = ln(*[p[:, j] for j in range(3) if j != i]); w = np.abs(p[:, i]); s.add(join(np.abs(r - 0.332) - 0.0135, np.abs(w - 0.0335) - 0.009, 0.004), 'brass'); t = ring_of(p, 20, i, 0.157); s.add(box(at(t, *[(0, 0.33, 0), (0.33, 0, 0), (0.33, 0, 0)][i]), *[(0.027, 0.012, 0.007), (0.012, 0.027, 0.007), (0.012, 0.007, 0.027)][i], 0.002), 'iron')
     a = np.abs(p); n = np.array([1, 1, 1], F) / F(np.sqrt(3)); h = a @ n; k = a - h[:, None] * n; r = ln(k[:, 0], k[:, 1], k[:, 2]); s.add(join(r - 0.058, np.abs(h - 0.325) - 0.016, 0.006), 'iron'); s.add(np.maximum((r - 0.04 + (h - 0.335) * 0.6) * 0.86, np.maximum(0.3 - h, h - 0.4)), 'bare')
     j = np.array([1, 1, 0], F) / F(np.sqrt(2))
-    for o in range(3): e = ln(*[a[:, i] - (0.332 if i == o else 0) for i in range(3)]); s.add(join(e - 0.06, -(e - 0.036), 0.01), 'iron')
+    for o in range(3): e = facet(*[a[:, i] - (0.332 if i == o else 0) for i in range(3)]); s.add(join(e - 0.06, -(e - 0.036), 0.01), 'iron')
     chip(s, 14, 0.004, 9, 'hazard')
 def ticker_heat(s):
     p = s.p

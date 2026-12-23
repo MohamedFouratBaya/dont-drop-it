@@ -2,8 +2,9 @@
 # piece(name, shape, one corner, the other corner, faces, size of the clay grains, share of the texture)
 from sculpt import *
 import people as P, machines as E, guns as W, traps as X
-def runner():
-    g = Group('runner', 2048); g.piece('head', P.head, (-0.11, -0.22, -0.14), (0.11, 0.12, 0.12), 5000, 0.0017, 1.9); g.piece('torso', P.torso, (-0.27, -0.14, -0.17), (0.27, 0.66, 0.17), 3800, 0.0035, 1.1); g.piece('arms', P.arms, (-0.33, -0.26, -0.1), (0.29, 0.13, 0.75), 4600, 0.003); g.piece('side', P.side_arm, (-0.13, -0.68, -0.13), (0.15, 0.1, 0.16), 1500, 0.003, 0.8); g.piece('thigh', P.thigh, (-0.13, -0.51, -0.13), (0.13, 0.12, 0.13), 800, 0.003, 0.8); g.piece('shin', P.shin, (-0.1, -0.41, -0.1), (0.1, 0.08, 0.1), 900, 0.003, 0.8); g.piece('shoe', P.shoe, (-0.07, -0.09, -0.09), (0.07, 0.08, 0.21), 1100, 0.002); return g
+def runner(): import hero; return hero.runner()
+class Hair: # flat strands with a see-through picture, so nothing is baked
+    def bake(s, out): import hero; hero.save_hair(out)
 def effigy():
     g = Group('effigy'); g.piece('body', P.effigy_body, (-0.27, -0.38, -0.2), (0.27, 0.82, 0.2), 3400, 0.0035); g.piece('head', P.effigy_head, (-0.14, -0.08, -0.16), (0.14, 0.26, 0.13), 3600, 0.0019, 1.5); g.piece('arm', P.effigy_arm, (-0.11, -0.4, -0.11), (0.11, 0.07, 0.11), 900, 0.0025); g.piece('fore', P.effigy_fore, (-0.08, -0.56, -0.05), (0.09, 0.05, 0.06), 1300, 0.002); g.piece('thigh', P.effigy_thigh, (-0.13, -0.52, -0.13), (0.13, 0.1, 0.13), 900, 0.003); g.piece('shin', P.effigy_shin, (-0.07, -0.47, -0.08), (0.07, 0.06, 0.08), 700, 0.0025); g.piece('foot', P.effigy_foot, (-0.06, -0.05, -0.07), (0.06, 0.04, 0.15), 800, 0.0018); return g
 def skitter():
@@ -22,7 +23,7 @@ def warden():
     for i in range(3): g.piece(f'cape{i}', E.capes[i], (-0.44, -0.4, -0.08), (0.44, 0.05, 0.08), 500, 0.0042, 0.7)
     g.piece('shield', E.warden_shield, (-0.52, -0.98, -0.12), (0.52, 0.8, 0.16), 2400, 0.0055, 0.9); g.piece('visor', E.warden_visor, (-0.15, 0.02, 0), (0.15, 0.14, 0.2), 120, 0.003, glow='glow'); g.piece('runes', E.warden_runes, (-0.5, -0.9, -0.02), (0.5, 0.75, 0.14), 400, 0.005, glow='glow'); return g
 def hands():
-    g = Group('hands'); g.piece('right', W.right, (-0.05, -0.07, -0.08), (0.07, 0.08, 0.12), 2000, 0.0013, 1.2); g.piece('left', W.left, (-0.07, -0.06, -0.06), (0.07, 0.05, 0.12), 1800, 0.0013, 1.2); g.piece('knife', W.knife, (-0.08, -0.06, -0.62), (0.08, 0.06, 0.13), 2600, 0.0014, 1.2); g.piece('sleeve', W.sleeve, (-0.1, -0.1, -0.03), (0.1, 0.1, 0.5), 1300, 0.002, 0.8); return g
+    import hero; g = Group('hands'); g.mesh('right', hero.right_hand(), 1.3); g.mesh('left', hero.left_hand(0.034), 1.3); g.mesh('knifehand', hero.knife_hand(), 1.3); g.mesh('sleeve', hero.first_arm(), 0.7); g.piece('knife', W.knife, (-0.08, -0.06, -0.62), (0.08, 0.06, 0.13), 2600, 0.0014, 1.2); return g
 def gauntlet():
     g = Group('gauntlet'); g.piece('hand', W.gauntlet, (-0.1, -0.33, -0.23), (0.12, 0.17, 0.09), 6000, 0.0014); g.piece('lights', W.gauntlet_lights, (-0.1, -0.33, -0.23), (0.1, 0.1, 0.06), 240, 0.0014, glow='glow'); return g
 def set_of(name, size, *list_): # many small models that share one set of textures: (name, shape, half width and depth or corners, faces, grain, share)
@@ -49,4 +50,4 @@ def gun(k, lo, hi, tris, mlo, mhi, mtris=900, extra=()):
 GUNS = dict(gun0=gun(0, (-0.07, -0.18, -0.67), (0.07, 0.16, 0.41), 7600, (-0.03, -0.14, -0.06), (0.03, 0.03, 0.05), 700, [('magglow', W.mag0_glow, (-0.03, -0.14, -0.06), (0.03, 0.03, 0.05), 200, 'glow')]), gun1=gun(1, (-0.07, -0.18, -0.68), (0.08, 0.13, 0.52), 7600, (-0.07, -0.07, -0.06), (0.07, 0.07, 0.06), 1300, [('pump', W.pump1, (-0.06, -0.04, -0.1), (0.06, 0.04, 0.1), 700)]),
     gun2=gun(2, (-0.06, -0.18, -0.57), (0.06, 0.13, 0.19), 7000, (-0.03, -0.03, -0.07), (0.03, 0.03, 0.07), 700, [('magglow', W.mag2_glow, (-0.02, -0.02, -0.05), (0.02, 0.02, 0.05), 100, 'glow')]), gun3=gun(3, (-0.07, -0.16, -0.39), (0.07, 0.13, 0.33), 6800, (-0.03, -0.22, -0.13), (0.03, 0.02, 0.05), 900, [('magglow', W.mag3_glow, (-0.03, -0.22, -0.13), (0.03, 0.02, 0.05), 160, 'glow')]),
     gun4=gun(4, (-0.09, -0.18, -0.63), (0.09, 0.15, 0.48), 7600, (-0.09, -0.09, -0.08), (0.09, 0.09, 0.08), 1300), gun5=gun(5, (-0.09, -0.17, -0.59), (0.09, 0.12, 0.38), 7600, (-0.07, -0.07, -0.14), (0.07, 0.08, 0.14), 1100))
-ALL = dict(**GUNS, **SETS, hands=hands, gauntlet=gauntlet, runner=runner, effigy=effigy, skitter=skitter, seeker=seeker, brute=brute, ticker=ticker, warden=warden)
+ALL = dict(**GUNS, **SETS, hands=hands, hair=Hair, gauntlet=gauntlet, runner=runner, effigy=effigy, skitter=skitter, seeker=seeker, brute=brute, ticker=ticker, warden=warden)

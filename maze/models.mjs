@@ -1,13 +1,13 @@
 // Every model in the game: weapons, enemies, traps, the Runner, the locks and the final door. The shapes come from art/, and move here.
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CELL, WALL, HIGH, DIRS, ENEMIES } from './rules.mjs';
 const PI = Math.PI, mats = new Map();
 export const mat = (color, rough = 0.6, metal = 0, glow = 0, extra) => { const k = [color, rough, metal, glow, JSON.stringify(extra || 0)].join(); if (!mats.has(k)) mats.set(k, new T.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(glow ? { emissive: color, emissiveIntensity: glow * 0.42 } : {}), ...extra })); return mats.get(k); };
 const put = (o, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; };
 const mesh = (g, m, ...at) => put(new T.Mesh(g, m), ...at);
-const rbox = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), cyl = (a, b, h, n = 16) => new T.CylinderGeometry(a, b, h, n), ball = (r, n = 18) => new T.SphereGeometry(r, n, n * 0.7 | 0), ring = (r, t, n = 28) => new T.TorusGeometry(r, t, 8, n);
+// Every shape has flat sides and hard edges. Nothing here may be round.
+const flat = (g) => { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]); return g; }, rbox = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (a, b, h, n = 6) => flat(new T.CylinderGeometry(a, b, h, n)), gem = (r) => flat(r > 0.06 ? new T.IcosahedronGeometry(r, 0) : new T.OctahedronGeometry(r)), octagon = (r) => new T.CircleGeometry(r, 8, PI / 8);
 const add = (g, ...list) => { g.add(...list); return g; };
 // Joins everything that doesn't move by itself into one mesh per material, so there is less to draw.
 export function bake(group, shadow = true) {
@@ -21,8 +21,9 @@ const art = new Map();
 export async function load(names, v = '', tell = () => {}) {
   let got = 0; const get = async (url) => { for (let i = 0; ; i++) try { const r = await fetch(url); if (!r.ok) throw new Error(`${url} did not load`); return r; } catch (e) { if (i > 1) throw Object.assign(e, { art: true }); await new Promise((r) => setTimeout(r, 700)); } }, done = (x) => { tell(++got / names.length / 4); return x; };
   await Promise.all(names.map(async (n) => {
+    const flat = n === 'hair'; // strands cut out of one picture
     const at = (f) => `/maze/art/${n}${f}?v=${v}`, pic = async (f, srgb) => { const r = await get(at(f)), t = new T.Texture(await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return done(t); };
-    const [raw, map, normalMap, s] = await Promise.all([get(at('.bin')).then((r) => r.arrayBuffer()).then(done), pic('-c.webp', true), pic('-n.webp'), pic('-s.webp')]), h = new Uint32Array(raw, 0, 1)[0], list = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, h))), skin = new T.MeshStandardMaterial({ map, normalMap, normalMapType: T.ObjectSpaceNormalMap, roughnessMap: s, metalnessMap: s, aoMap: s, roughness: 1, metalness: 1 }); skin.name = n;
+    const [raw, map, normalMap, s] = await Promise.all([get(at('.bin')).then((r) => r.arrayBuffer()).then(done), pic('-c.webp', true), flat ? done() : pic('-n.webp'), flat ? done() : pic('-s.webp')]), h = new Uint32Array(raw, 0, 1)[0], list = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, h))), skin = flat ? new T.MeshStandardMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.68, metalness: 0 }) : new T.MeshStandardMaterial({ map, normalMap, normalMapType: T.ObjectSpaceNormalMap, roughnessMap: s, metalnessMap: s, aoMap: s, roughness: 1, metalness: 1 }); skin.name = n;
     for (const [name, q] of Object.entries(list)) {
       const o = 4 + h + q.at, P = new Uint16Array(raw, o, q.v * 8), N = new Int8Array(raw, o, q.v * 16), p = new Float32Array(q.v * 3), nn = new Float32Array(q.v * 3), uv = new Float32Array(q.v * 2), g = new T.BufferGeometry();
       for (let i = 0; i < q.v; i++) { for (let k = 0; k < 3; k++) { p[i * 3 + k] = q.lo[k] + P[i * 8 + k] / 65535 * q.s; nn[i * 3 + k] = N[i * 16 + 8 + k] / 127; } uv[i * 2] = P[i * 8 + 6] / 65535; uv[i * 2 + 1] = P[i * 8 + 7] / 65535; }
@@ -48,26 +49,28 @@ const GUNS = [
 export function weapon(k, held = true) {
   const g = new T.Group(), u = g.userData, q = GUNS[k], { hot } = q, n = `gun${k}.`, glow = mat(hot, 0.3, 0, 1.9), glass = mat(q.glass, 0.08, 0, 0, { transparent: true, opacity: 0.1, depthWrite: false }); Object.assign(u, { moves: false, glow, warm: glow.emissiveIntensity, tip: q.tip, sight: q.sight, eye: q.eye });
   u.mag = piece(n + 'mag', null, ...q.mag); if (art.has(n + 'magglow')) u.mag.add(piece(n + 'magglow', glow)); add(g, piece(n + 'body'), piece(n + 'glow', glow), u.mag);
-  if (k === 0) { u.dot = part(mesh(new T.CircleGeometry(0.0015, 20), new T.MeshBasicMaterial({ color: new T.Color(1.3, 0.01, 0.01) })), 0, 0.114, -0.073); add(g, u.dot, mesh(new T.CircleGeometry(0.0247, 28), glass, 0, 0.114, -0.074)); }
-  if (k === 1) { u.pump = piece(n + 'pump', null, 0, -0.018, -0.36); g.add(u.pump, mesh(ball(0.0042, 12), mat(0xffa030, 0.4, 0, 5), 0, 0.1, -0.632)); if (held) u.pump.add(leftHand(0.042, 0, -0.023, 0), sleeve(true, -0.008, -0.045, 0.06, 0.42, -0.55, 0)); }
-  if (k === 2) { add(g, mesh(new T.CircleGeometry(0.0152, 24), mat(0x16261a, 0.08, 0.6), 0, 0.092, 0.0722), mesh(new T.CircleGeometry(0.0202, 24), mat(0x24402c, 0.05, 0.7), 0, 0.092, -0.1876, 0, PI)); if (held) g.add(leftHand(0.03, -0.004, -0.165, 0.09), sleeve(true, -0.012, -0.185, 0.15, 0.35, -0.5, 0)); }
-  if (k >= 3) g.add(mesh(ball(0.0034, 10), glow, 0, q.sight[1], [-0.1, -0.52, -0.13][k - 3]));
+  if (k === 0) { u.dot = part(mesh(octagon(0.0015), new T.MeshBasicMaterial({ color: new T.Color(1.3, 0.01, 0.01) })), 0, 0.114, -0.073); add(g, u.dot, mesh(octagon(0.0247), glass, 0, 0.114, -0.074)); }
+  if (k === 1) { u.pump = piece(n + 'pump', null, 0, -0.018, -0.36); g.add(u.pump, mesh(gem(0.0042), mat(0xffa030, 0.4, 0, 5), 0, 0.1, -0.632)); if (held) u.pump.add(leftHand(0.042, 0, -0.023, 0), sleeve(true, -0.008, -0.045, 0.06, 0.42, -0.55, 0)); }
+  if (k === 2) { add(g, mesh(octagon(0.0152), mat(0x16261a, 0.08, 0.6), 0, 0.092, 0.0722), mesh(octagon(0.0202), mat(0x24402c, 0.05, 0.7), 0, 0.092, -0.1876, 0, PI)); if (held) g.add(leftHand(0.03, -0.004, -0.165, 0.09), sleeve(true, -0.012, -0.185, 0.15, 0.35, -0.5, 0)); }
+  if (k >= 3) g.add(mesh(gem(0.0034), glow, 0, q.sight[1], [-0.1, -0.52, -0.13][k - 3]));
   if (held) { const [x, y, z, r] = q.right; g.add(piece('hands.right', null, x, y, z, r), sleeve(false, x + 0.014, y - 0.018, z + 0.055, 0.42, 0.16, 0)); if (q.left) { const [a, b, c, w] = q.left; g.add(leftHand(w, a, b, c), sleeve(true, a - 0.012, b - 0.024, c + 0.062, 0.36, -0.56, 0)); } }
   u.fire = part(new T.Group(), ...u.tip); const flame = new T.MeshBasicMaterial({ color: new T.Color(hot).multiplyScalar(3), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, map: spark() }); for (let i = 0; i < 3; i++) u.fire.add(put(new T.Mesh(new T.PlaneGeometry(i ? 0.34 : 0.26, i ? 0.13 : 0.26), flame), 0, 0, i ? -0.13 : 0, 0, i ? PI / 2 : 0, i === 2 ? PI / 2 : 0));
   const done = bakeParts(g); u.fire.visible = false; done.add(u.fire); return done;
 }
 let spark_; const spark = () => { if (spark_) return spark_; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.translate(64, 64); for (let i = 0; i < 9; i++) { x.save(); x.rotate(i * PI * 2 / 9 + (i % 2) * 0.2); x.scale(1, 0.16); const l = 62 - (i % 3) * 14, f = x.createRadialGradient(l / 2, 0, 0, l / 2, 0, l / 2); f.addColorStop(0, 'rgba(255,255,255,.75)'); f.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = f; x.fillRect(0, -64, 64, 128); x.restore(); } const f = x.createRadialGradient(0, 0, 0, 0, 0, 30); f.addColorStop(0, '#fff'); f.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = f; x.fillRect(-64, -64, 128, 128); spark_ = new T.CanvasTexture(c); spark_.colorSpace = T.SRGBColorSpace; return spark_; };
 function bakeParts(g, shadow = true) { g.traverse((o) => { if (o !== g && o.userData.moves && o.isGroup) bake(o, shadow); }); return bake(g, shadow); }
-export function blade() { const g = new T.Group(); add(g, piece('hands.knife'), mesh(rbox(0.0032, 0.0045, 0.31, 0.001), mat(0x9fe8ff, 0.2, 0, 4), 0, 0.0075, -0.24), sleeve(false, 0.012, -0.004, 0.05, 0.14, 0, 0)); return bakeParts(g); }
+export function blade() { const g = new T.Group(); add(g, piece('hands.knife'), piece('hands.knifehand'), mesh(rbox(0.0032, 0.0045, 0.31, 0.001), mat(0x9fe8ff, 0.2, 0, 4), 0, 0.0075, -0.24), sleeve(false, 0.012, -0.004, 0.05, 0.14, 0, 0)); return bakeParts(g); }
 
 // ---------- people and enemies: standing on y 0, facing +z ----------
 // The left hand with a gauntlet over it, palm forward: the beam and the stasis field come out of it.
 export function gauntlet() {
-  const g = new T.Group(), glow = g.userData.glow = new T.MeshStandardMaterial({ color: 0xbfeeff, emissive: 0x8fe0ff, emissiveIntensity: 1.2 }), eye = mesh(new T.CircleGeometry(0.0232, 26), glow, 0, 0, -0.0222, 0, PI, 0); eye.userData.moves = true; add(g, piece('gauntlet.hand'), piece('gauntlet.lights', glow), eye); return bakeParts(g);
+  const g = new T.Group(), glow = g.userData.glow = new T.MeshStandardMaterial({ color: 0xbfeeff, emissive: 0x8fe0ff, emissiveIntensity: 1.2 }), eye = mesh(octagon(0.0232), glow, 0, 0, -0.0222, 0, PI, 0); eye.userData.moves = true; add(g, piece('gauntlet.hand'), piece('gauntlet.lights', glow), eye); return bakeParts(g);
 }
-export function runner() { // a man in a dark suit with white hair
-  const g = new T.Group(), u = g.userData, top = piece('runner.torso', 0, 0, 0.92, 0), h = piece('runner.head', 0, 0, 0.77, 0.012), arms = piece('runner.arms', 0, 0, 0.42, 0), gun = weapon(0, false); Object.assign(u, { top, head: h, arms, legs: [] }); put(gun, -0.05, -0.035, 0.42, 0, PI, 0); add(arms, gun); add(g, add(top, h, arms));
-  for (const s of [-1, 1]) { const l = piece('runner.thigh', 0, s * 0.105, 0.92, 0), k = piece('runner.shin', 0, 0, -0.43, 0), f = piece('runner.shoe', 0, 0, -0.4, 0); if (s < 0) f.scale.x = -1; add(g, add(l, add(k, f))); u.legs.push([l, k, f]); }
+export const headOnly = () => add(new T.Group(), piece('runner.head'), piece('hair.hair'));
+const head = () => part(add(new T.Group(), piece('runner.head'), piece('hair.hair')), 0, 0.77, 0.012);
+export function runner() { // a young man with messy black hair, in a black shirt and cargo trousers
+  const g = new T.Group(), u = g.userData, top = piece('runner.torso', 0, 0, 0.92, 0), h = head(), arms = piece('runner.arms', 0, 0, 0.42, 0), gun = weapon(0, false); Object.assign(u, { top, head: h, arms, legs: [] }); put(gun, -0.05, -0.035, 0.42, 0, PI, 0); add(arms, gun); add(g, add(top, h, arms));
+  for (const s of [-1, 1]) { const l = piece('runner.thigh', 0, s * 0.105, 0.92, 0), k = piece('runner.shin', 0, 0, -0.43, 0), f = piece('runner.shoe', 0, 0, -0.4, 0); if (s < 0) l.scale.x = -1; add(g, add(l, add(k, f))); u.legs.push([l, k, f]); }
   return bakeParts(g);
 }
 const HOT = { eye: () => mat(0xff3a2a, 0.3, 0, 5), amber: () => mat(0xffa02a, 0.2, 0, 5), blue: () => mat(0x59d8ff, 0.3, 0, 4), fire: () => mat(0xff5a1a, 0.4, 0, 4.5) };
@@ -81,17 +84,17 @@ export function enemy(k) {
     for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, r = i >> 1, hip = P('hip', s * 0.15, 0.5, 0.2 - r * 0.125), knee = P('knee', 0, 0, 0.42, 1.75); hip.rotation.order = 'YXZ'; hip.add(knee); g.add(hip); u.legs.push([hip, s * (PI / 2 + (r - 1.6) * 0.47), r, knee]); }
   }
   if (k === 'seeker') { // a floating eye in two turning rings
-    const b = u.body = part(new T.Group(), 0, 1.6, 0); u.eye = part(add(new T.Group(), mesh(ball(0.12, 20), HOT.amber()), mesh(ball(0.05, 12), mat(0x2a0f00, 0.1), 0, 0, 0.09)), 0, 0, 0.24); u.rings = [add(P('ring0'), G('ringlights', 'amber')), P('ring1')]; add(b, P('body'), G('lights', 'amber'), G('jet', 'blue'), u.eye, ...u.rings); g.add(b);
+    const b = u.body = part(new T.Group(), 0, 1.6, 0); u.eye = part(add(new T.Group(), mesh(gem(0.12), HOT.amber()), mesh(gem(0.05), mat(0x2a0f00, 0.1), 0, 0, 0.09)), 0, 0, 0.24); u.rings = [add(P('ring0'), G('ringlights', 'amber')), P('ring1')]; add(b, P('body'), G('lights', 'amber'), G('jet', 'blue'), u.eye, ...u.rings); g.add(b);
   }
   if (k === 'brute') { // an armoured statue with a furnace inside
     const b = u.body = part(new T.Group(), 0, 1.12, 0), h = u.head = P('head', 0, 1.09, 0.13); u.legs = []; u.arms = []; h.add(G('eyes', 'fire')); add(b, P('body'), G('core', 'fire'), h);
     for (const s of [-1, 1]) { const [a, e] = limb(k, s, 0.63, 0.79, [['arm'], ['fore', 0.06, -0.52]]); e.add(G('band', 'fire')); b.add(a); u.arms.push([a, e, s]); const l = limb(k, s, 0.23, 1.1, [['thigh'], ['shin', 0, -0.5], ['foot', 0, -0.5]]); g.add(l[0]); u.legs.push(l); } g.add(b);
   }
   if (k === 'ticker') { // a rolling bomb
-    const b = u.body = part(new T.Group(), 0, 0.42, 0); add(b, P('body'), G('heat', 'fire')); u.alarm = part(add(new T.Group(), mesh(ball(0.338, 18), mat(0xff3a18, 0.5, 0, 6))), 0, 0, 0); u.alarm.visible = false; b.add(u.alarm); g.add(b);
+    const b = u.body = part(new T.Group(), 0, 0.42, 0); add(b, P('body'), G('heat', 'fire')); u.alarm = part(add(new T.Group(), mesh(gem(0.338), mat(0xff3a18, 0.5, 0, 6))), 0, 0, 0); u.alarm.visible = false; b.add(u.alarm); g.add(b);
   }
   if (k === 'effigy') { // a pale statue, frozen in the middle of a step
-    const b = u.body = P('body', 0, 0.98, 0), h = u.head = P('head', 0, 0.76, 0.02); u.legs = []; u.arms = []; for (const s of [-1, 1]) h.add(mesh(ball(0.0085, 8), HOT.eye(), s * 0.031, 0.047, 0.062)); b.add(h);
+    const b = u.body = P('body', 0, 0.98, 0), h = u.head = P('head', 0, 0.76, 0.02); u.legs = []; u.arms = []; for (const s of [-1, 1]) h.add(mesh(gem(0.0085), HOT.eye(), s * 0.031, 0.047, 0.062)); b.add(h);
     for (const s of [-1, 1]) { const [a, e] = limb(k, s, 0.235, 0.5, [['arm'], ['fore', 0, -0.34]]); b.add(a); u.arms.push([a, e, s]); const l = limb(k, s, 0.1, 0.94, [['thigh'], ['shin', 0, -0.45], ['foot', 0, -0.44]]); g.add(l[0]); u.legs.push(l); } g.add(b);
   }
   if (k === 'warden') { // a guard behind a tower shield
@@ -188,8 +191,8 @@ export function walk(g, p, t, dt) { // the Runner, as the others see them
   u.top.position.set(s.sway, 0.92 - s.low + s.bob, 0); bend(u.top, 0.05 + run * 0.2 + lim((a.push || 0) * 0.02, -0.15, 0.2) + Math.sin(t * 1.5) * 0.01, s.sw * -0.1, s.roll * 0.7 + lim((a.turn || 0) * a.v * -0.012, -0.16, 0.16), a, 14); bend(u.arms, -(p.pitch || 0) * 0.8 + Math.sin(t * 1.4) * 0.015 + run * 0.25 - s.late * 0.05, s.sw * 0.08, 0, a, 14); bend(u.head, -(p.pitch || 0) * 0.5 - run * 0.12, s.sw * 0.08, 0, a, 14);
 }
 export function drone() { const g = new T.Group(), P = (n, m, ...at) => piece('machines.' + n, m, ...at); add(g, P('drone'), P('droneeye', mat(0x6fe2f5, 0.3, 0, 4))); g.userData.fans = [-1, 1].map((s) => { const f = P('dronefan', null, s * 0.25, 0.042, 0); g.add(f); return f; }); return g; }
-export function rocket() { return bakeParts(add(new T.Group(), piece('machines.rocket'), mesh(ball(0.03, 10), mat(0xffb050, 0.4, 0, 8), 0, 0, -0.12))); }
-export function shell() { return bakeParts(add(new T.Group(), piece('machines.shell'), mesh(new T.ConeGeometry(0.13, 0.36, 12), mat(0xff5520, 0.4, 0, 4), 0, -0.5, 0, PI))); }
+export function rocket() { return bakeParts(add(new T.Group(), piece('machines.rocket'), mesh(gem(0.03), mat(0xffb050, 0.4, 0, 8), 0, 0, -0.12))); }
+export function shell() { return bakeParts(add(new T.Group(), piece('machines.shell'), mesh(flat(new T.ConeGeometry(0.13, 0.36, 5)), mat(0xff5520, 0.4, 0, 4), 0, -0.5, 0, PI))); }
 
 // ---------- traps ----------
 const grid = new Map(); // the same piece many times over, as one shape
@@ -202,27 +205,27 @@ export function trap(k) {
   if (k === 'flame') add(g, P('flame'), G('machines.flameglow', mat(0xff7a22, 0.5, 0, 1.6)));
   if (k === 'blade') { g.add(W('mount')); u.swing = hold(0, HIGH - 0.15, 0); u.swing.add(W('axe')); }
   if (k === 'turret') { g.add(P('turret')); u.head = hold(0, 1.12, 0); u.aim = beam(1, 0.007, 0xff2a20, 0.5); u.aim.rotation.set(PI / 2, 0, 0); add(u.head, P('head'), G('machines.eye', red), u.aim); }
-  if (k === 'mine') { g.add(P('mine')); u.eye = hold(0, 0.18, 0); u.eye.add(mesh(ball(0.036, 10), red)); }
+  if (k === 'mine') { g.add(P('mine')); u.eye = hold(0, 0.18, 0); u.eye.add(mesh(gem(0.036), red)); }
   if (k === 'gas') add(g, P('gas'), G('machines.gasglow', mat(0x8dff4a, 0.5, 0, 1.4)));
-  if (k === 'gate') { const z = -CELL / 2; for (const s of [-1, 1]) { const a = W('post', 0, 0, z); a.scale.x = s; g.add(a); } g.add(W('beam', 0, 0, z)); u.door = hold(0, 0, z); u.door.add(W('gate')); u.lamp = hold(0, HIGH - 0.1, z + 0.35); u.lamp.add(mesh(ball(0.07, 12), red)); }
-  if (k === 'tesla') { g.add(P('tesla')); u.top = hold(0, 1.6, 0); add(u.top, P('teslatop'), mesh(ball(0.12, 20), hotM(0xbfe8ff, 0x7fc8ff, 0.6), 0, 0.12, 0)); }
+  if (k === 'gate') { const z = -CELL / 2; for (const s of [-1, 1]) { const a = W('post', 0, 0, z); a.scale.x = s; g.add(a); } g.add(W('beam', 0, 0, z)); u.door = hold(0, 0, z); u.door.add(W('gate')); u.lamp = hold(0, HIGH - 0.1, z + 0.35); u.lamp.add(mesh(gem(0.07), red)); }
+  if (k === 'tesla') { g.add(P('tesla')); u.top = hold(0, 1.6, 0); add(u.top, P('teslatop'), mesh(gem(0.12), hotM(0xbfe8ff, 0x7fc8ff, 0.6), 0, 0.12, 0)); }
   if (k === 'crusher') { add(g, W('cpost'), W('ctop'), W('floor')); u.slab = hold(0, HIGH - 0.7, 0); u.slab.add(W('slab')); }
   if (k === 'darts') add(g, W('idol'), G('works.idoleyes', hotM(0xff7a30, 0xff5a18, 0.8)));
   if (k === 'saw') { g.add(W('track')); u.car = hold(0, 0.14, 0); u.disc = part(new T.Group()); add(u.disc, W('disc'), G('works.discglow', red)); u.car.add(u.disc); }
-  if (k === 'gale') { g.add(W('gale')); u.fans = [-1, 1].map((s) => { const h = hold(s * 0.8, 2.42, -1.42), f = W('fan', 0, 0, 0.05); h.rotation.x = 0.38; f.add(part(mesh(ball(0.055, 12), mat(0x66d6ff, 0.35, 0, 2)), 0, 0, 0.09)); h.add(W('house'), f); return f; }); }
+  if (k === 'gale') { g.add(W('gale')); u.fans = [-1, 1].map((s) => { const h = hold(s * 0.8, 2.42, -1.42), f = W('fan', 0, 0, 0.05); h.rotation.x = 0.38; f.add(part(mesh(gem(0.055), mat(0x66d6ff, 0.35, 0, 2)), 0, 0, 0.09)); h.add(W('house'), f); return f; }); }
   if (k === 'cryo') add(g, W('cryo'), G('works.ice', mat(0x9fe8ff, 0.15, 0.1, 1.2)));
-  if (k === 'siren') { g.add(P('siren')); u.top = hold(0, 1.72, 0); add(u.top, P('sirentop'), mesh(cyl(0.07, 0.08, 0.13, 12), hotM(0xff4a30, 0xff2a18, 0.7), 0, 0.19, 0)); }
+  if (k === 'siren') { g.add(P('siren')); u.top = hold(0, 1.72, 0); add(u.top, P('sirentop'), mesh(cyl(0.07, 0.08, 0.13, 6), hotM(0xff4a30, 0xff2a18, 0.7), 0, 0.19, 0)); }
   if (k === 'mimic') { u.bait = part(item('health')); g.add(u.bait); }
   if (k === 'recall') add(g, W('recall'), G('works.recallglow', mat(0x9a6bff, 0.4, 0, 2.6)));
-  if (k === 'rift') { u.ring = hold(0, 1.35, 0); u.hole = part(new T.Mesh(new T.CircleGeometry(0.87, 36), new T.MeshBasicMaterial({ color: 0x3a0716, transparent: true, opacity: 0.85, side: T.DoubleSide }))); add(u.ring, W('ring'), G('works.ringglow', mat(0xff3d6e, 0.4, 0, 3.4)), u.hole); g.add(W('riftbase')); }
-  if (k === 'tar') { const pts = []; for (let i = 0; i < 26; i++) { const a = i / 26 * PI * 2, r = 1.45 + Math.sin(a * 3) * 0.13 + Math.sin(a * 5 + 1) * 0.12; pts.push(new T.Vector2(Math.cos(a) * r, Math.sin(a) * r)); } add(g, mesh(new T.ShapeGeometry(new T.Shape(new T.SplineCurve([...pts, pts[0]]).getPoints(80))), mat(0x07080a, 0.08, 0.2), 0, 0.022, 0, -PI / 2)); for (let i = 0; i < 6; i++) { const b = mesh(new T.SphereGeometry(0.1 + i % 3 * 0.05, 12, 6, 0, PI * 2, 0, PI / 2), mat(0x07080a, 0.08, 0.2), Math.sin(i * 2.4) * 0.8, 0.02, Math.cos(i * 1.9) * 0.8); b.scale.y = 0.4; g.add(b); } }
+  if (k === 'rift') { u.ring = hold(0, 1.35, 0); u.hole = part(new T.Mesh(octagon(0.87), new T.MeshBasicMaterial({ color: 0x3a0716, transparent: true, opacity: 0.85, side: T.DoubleSide }))); add(u.ring, W('ring'), G('works.ringglow', mat(0xff3d6e, 0.4, 0, 3.4)), u.hole); g.add(W('riftbase')); }
+  if (k === 'tar') { const pts = []; for (let i = 0; i < 13; i++) { const a = i / 13 * PI * 2, r = 1.45 + Math.sin(a * 3) * 0.13 + Math.sin(a * 5 + 1) * 0.12; pts.push(new T.Vector2(Math.cos(a) * r, Math.sin(a) * r)); } add(g, mesh(new T.ShapeGeometry(new T.Shape(pts)), mat(0x07080a, 0.08, 0.2), 0, 0.022, 0, -PI / 2)); for (let i = 0; i < 6; i++) { const b = mesh(cyl(0.05 + i % 3 * 0.03, 0.1 + i % 3 * 0.05, 0.08, 6), mat(0x07080a, 0.08, 0.2), Math.sin(i * 2.4) * 0.8, 0.02, Math.cos(i * 1.9) * 0.8); b.scale.y = 0.4; g.add(b); } }
   return bakeParts(g);
 }
 
 // ---------- the locks, the way out and supplies ----------
 export function lock() {
   const g = new T.Group(), u = g.userData; u.glow = new T.MeshStandardMaterial({ color: 0xffb040, emissive: 0xffb040, emissiveIntensity: 1.5 }); u.glow.name = Math.random() + ''; add(g, piece('props.lock'), piece('props.lockglow', u.glow));
-  u.core = piece('props.core', u.glow, 0, 1.5, 0); u.rings = [0, 1].map((i) => { const r = piece('props.ring' + i, null, 0, 1.5, 0); r.add(part(mesh(ball(0.028, 8), u.glow), [0.27, 0.36][i], 0, 0)); g.add(r); return r; }); g.add(u.core); return g;
+  u.core = piece('props.core', u.glow, 0, 1.5, 0); u.rings = [0, 1].map((i) => { const r = piece('props.ring' + i, null, 0, 1.5, 0); r.add(part(mesh(gem(0.028), u.glow), [0.27, 0.36][i], 0, 0)); g.add(r); return r; }); g.add(u.core); return g;
 }
 export function door() {
   const g = new T.Group(), u = g.userData; g.add(piece('props.frame')); u.slab = part(new T.Group()); u.slab.add(piece('props.door')); g.add(u.slab);
@@ -231,7 +234,7 @@ export function door() {
 export function item(k) { const g = new T.Group(); g.add(piece('props.' + (k === 'health' ? 'health' : 'ammo'))); if (k !== 'health') g.add(piece('props.ammoglow', mat(0x5fe0ff, 0.3, 0, 2.4))); return g; }
 export const lamp = { // the lights on the walls, by theme: [geometry, metal part, glowing part]
   bar: () => [mergeGeometries([rbox(0.14, 0.62, 0.09).translate(0, 0, 0.03)]), mergeGeometries([rbox(0.06, 0.52, 0.03).translate(0, 0, 0.085)])],
-  torch: () => [mergeGeometries([new T.ConeGeometry(0.13, 0.42, 10).rotateX(PI).translate(0, -0.12, 0.2), new T.BoxGeometry(0.06, 0.06, 0.2).translate(0, -0.1, 0.09)].map((g) => g.toNonIndexed())), ball(0.09, 10).scale(1, 1.5, 1).translate(0, 0.16, 0.2)],
+  torch: () => [mergeGeometries([flat(new T.ConeGeometry(0.13, 0.42, 5)).rotateX(PI).translate(0, -0.12, 0.2), new T.BoxGeometry(0.06, 0.06, 0.2).translate(0, -0.1, 0.09)].map((g) => g.toNonIndexed())), gem(0.09).scale(1, 1.5, 1).translate(0, 0.16, 0.2)],
   lantern: () => [mergeGeometries([cyl(0.13, 0.13, 0.03, 6).translate(0, 0.16, 0.22), cyl(0.13, 0.13, 0.03, 6).translate(0, -0.16, 0.22), new T.BoxGeometry(0.03, 0.03, 0.24).translate(0, 0.22, 0.11)].map((g) => g.toNonIndexed())), cyl(0.085, 0.085, 0.28, 8).translate(0, 0, 0.22)],
   crystal: () => [mergeGeometries([new T.BoxGeometry(0.2, 0.08, 0.12).translate(0, -0.12, 0.05).toNonIndexed()]), mergeGeometries([new T.OctahedronGeometry(0.13).scale(0.7, 1.9, 0.7).translate(0, 0.1, 0.13), new T.OctahedronGeometry(0.09).scale(0.7, 1.8, 0.7).rotateZ(0.5).translate(-0.1, 0.02, 0.11), new T.OctahedronGeometry(0.09).scale(0.7, 1.8, 0.7).rotateZ(-0.5).translate(0.1, 0.02, 0.11)])],
 };

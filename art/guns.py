@@ -1,5 +1,6 @@
 # What the Runner holds. Guns point down -z and sit at the origin, in metres.
 from sculpt import *
+ln = facet
 import people as P
 from machines import ring_of, bolt
 look('gun', metal(0x363c43, 0xa6afb7, 0.4, 0.9, 0.9, 0.8, 3)); look('gun2', metal(0x555d66, 0xc0c8cf, 0.36, 0.92, 0.9, 0.8, 3)); look('steel', metal(0x8b9299, 0xe2e6e9, 0.27, 0.97, 0.8, 0.8, 3)); look('gold', metal(0xa57c36, 0xf0d694, 0.27, 0.97, 0.8, 0.9, 3)); look('pale', metal(0xa7adaa, 0x4a5055, 0.42, 0.25, 0.8, 0.9, 3, 0, True)); look('violet', metal(0x33253f, 0x9b98a4, 0.36, 0.6, 0.9, 0.8, 3, 0, True)); look('olive', metal(0x4d5239, 0x8f9590, 0.55, 0.3, 1.0, 1.1, 3, 0.15, True)); look('red', metal(0x7a1d14, 0xb0a89e, 0.36, 0.5, 1.0, 1.0, 3, 0, True)); look('shell', matte(0x8c2416, 0x2b0a06, 0.5, 3, 0.25, 0.3))
@@ -102,9 +103,6 @@ def sleeve(s): P.sleeve(s, s.p)
 def knife(s):
     p = s.p; x, y, z = p.T; G = 'glove'; s.add(box(at(p, 0, 0, 0.02), 0.0155, 0.0145, 0.068, 0.005), 'rubber'); s.cut(np.maximum(np.abs(np.mod(z, 0.012) - 0.006) - 0.0016, 0.013 - np.abs(x))); s.add(box(at(p, 0, 0, 0.092), 0.0175, 0.0165, 0.009, 0.005), 'gun2'); s.add(slab(p, [(-0.045, -0.055), (-0.062, -0.058), (-0.069, 0.0), (-0.06, 0.05), (-0.048, 0.046), (-0.05, 0.0)], 0.0105, 'zy', 0.004), 'gun2')
     o = poly(-z, y, [(0.05, -0.021), (0.17, -0.0205), (0.4, -0.018), (0.5, -0.004), (0.592, 0.021), (0.47, 0.0235), (0.44, 0.017), (0.2, 0.019), (0.19, 0.0235), (0.05, 0.0235)]); bev = cl(-o / 0.019); s.add(np.maximum(o, (np.abs(x) - 0.0006 - bev * 0.0046) * 0.93), 'steel'); s.dent(np.maximum(np.abs(y - 0.0075) - 0.0042, np.abs(z + 0.24) - 0.16), 0.0014, 'gun'); s.cut(np.maximum(np.maximum(np.abs(np.mod(z + y * 0.6, 0.011) - 0.0055) - 0.0025, 0.0165 - y), np.abs(z + 0.13) - 0.05)); [s.cut(cyl(at(p, 0, 0.0075, -0.1 - i * 0.022), 0.004, 0.02, 0)) for i in range(3)]
-    s.add(box(at(p, 0.014, 0.019, 0.024), 0.023, 0.0145, 0.036, r=0.0125), G)
-    for i in range(4): Z = -0.018 + i * 0.0225; s.add(rope(p, [(0.024, 0.014, Z), (0.031, -0.012, Z), (-0.004, -0.027, Z), (-0.027, -0.006, Z)], 0.0114, 0.0098), G, 0.004); s.add(ell(p, 0.0075, 0.0095, 0.0088, 0.0345, 0.004, Z), 'pad', 0.002); s.add(ell(p, 0.0095, 0.0045, 0.0085, 0.01, -0.035, Z), 'pad', 0.002)
-    s.add(rope(p, [(0.006, 0.026, 0.04), (-0.018, 0.022, 0.01), (-0.026, 0.013, -0.026)], 0.0145, 0.0102), G, 0.007); s.add(cap(p, (0.012, 0.01, 0.04), (0.012, -0.002, 0.095), 0.024, 0.026), G, 0.014)
 
 # ---------- the gauntlet: the left hand, palm forward ----------
 def gauntlet(s):

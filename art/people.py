@@ -1,5 +1,6 @@
 # The Runner and the Effigy.
 from sculpt import *
+ln = facet
 
 def skin(q):
     p = q.p; n = fbm(p, 40, 4, 3); g = noise(p, 420, 5); c = np.broadcast_to(rgb(0xc79678), (len(p), 3)).copy(); red = np.exp(-((np.abs(p[:, 0]) - 0.043) ** 2 / 0.0005 + (p[:, 1] + 0.028) ** 2 / 0.0005)) * 0.16 + np.exp(-(p[:, 0] ** 2 / 0.00016 + (p[:, 1] + 0.03) ** 2 / 0.0002)) * 0.2; red *= p[:, 2] > 0.03

@@ -18,3 +18,5 @@ The Runner carries three weapons out of six and three abilities out of twelve. T
 `maze/rules.mjs` holds the maze, traps, enemies, weapons and the fight, `view.mjs` draws it with three.js, `effects.mjs` the beam, stasis, shockwaves and route arrows, `models.mjs` loads the models and moves them, `surfaces.mjs` the walls and floors, `puzzles.mjs` the locks, `sound.mjs` the music and effects, and `main.mjs` the rooms, menus and controls.
 
 The models are sculpted by scripts in `art/`, which need [Blender](https://www.blender.org/download/) 5.2. `sh art/run.sh brute` makes one of them again (`DRAFT=4 sh art/run.sh brute` for a quick look), and `art/groups.py` lists them all. The results go to `maze/art`, so playing or hosting the game does not need Blender.
+
+The Runner is built from polygons in `art/hero.py`, measured from two reference pictures. Those pictures are not in the repository: to make the Runner or the hands again, put them in `art/ref` as `head.webp` and `body.webp`. Nothing in either game is round: `facet` in `art/sculpt.py`, `flat` in `maze/models.mjs` and the drawing helpers in `index.html` take care of that.

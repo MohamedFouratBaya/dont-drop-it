@@ -1,5 +1,6 @@
 # Traps, locks, the way out and supplies. They stand on y 0 in the middle of a square of the maze.
 from sculpt import *
+ln = facet
 from machines import ring_of, bolt, both, block, octo, gem, chip
 import guns
 TOP = 3.4; HALF = 1.75 # the height of the walls, and half the width of a corridor

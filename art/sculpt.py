@@ -8,6 +8,10 @@ F = np.float32
 R2 = F(0.70710678)
 
 def ln(*a): return np.sqrt(sum(x * x for x in a))
+def facet(*a): # like ln, but circles come out as octagons and balls with 26 flat sides, because nothing in the game may be round
+    a = [np.abs(x) for x in a]
+    if len(a) == 2: return np.maximum(np.maximum(a[0], a[1]), (a[0] + a[1]) * R2) * F(1.04)
+    x, y, z = a; return np.maximum(np.maximum(np.maximum(np.maximum(x, y), z), np.maximum(np.maximum(x + y, y + z), x + z) * R2), (x + y + z) * F(0.57735)) * F(1.05)
 def cl(x, a=0.0, b=1.0): return np.clip(x, a, b)
 def sm(a, b, x): t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t)
 def mix(a, b, t): return a + (b - a) * t
@@ -21,11 +25,11 @@ def ring_of(p, n, axis=1, turn=0.0): # folds a circle of n copies onto one, whic
     a, b = [(1, 2), (0, 2), (0, 1)][axis]; ang = np.arctan2(p[:, b], p[:, a]) - turn; st = 2 * np.pi / n; k = np.round(ang / st); ang = ang - k * st; r = ln(p[:, a], p[:, b]); q = p.copy(); q[:, a] = r * np.cos(ang); q[:, b] = r * np.sin(ang); return q
 
 # ---------- shapes ----------
-def sph(p, r, x=0, y=0, z=0): return ln(p[:, 0] - F(x), p[:, 1] - F(y), p[:, 2] - F(z)) - F(r)
+def sph(p, r, x=0, y=0, z=0): return facet(p[:, 0] - F(x), p[:, 1] - F(y), p[:, 2] - F(z)) - F(r)
 def ell(p, rx, ry, rz, x=0, y=0, z=0):
-    a, b, c = (p[:, 0] - F(x)) / F(rx), (p[:, 1] - F(y)) / F(ry), (p[:, 2] - F(z)) / F(rz); k = ln(a, b, c); return k * (k - 1) / np.maximum(ln(a / F(rx), b / F(ry), c / F(rz)), F(1e-6))
+    a, b, c = (p[:, 0] - F(x)) / F(rx), (p[:, 1] - F(y)) / F(ry), (p[:, 2] - F(z)) / F(rz); k = facet(a, b, c); return k * (k - 1) / np.maximum(ln(a / F(rx), b / F(ry), c / F(rz)), F(1e-6))
 def cap(p, a, b, ra, rb=None): # a rod whose ends can differ
-    a = np.array(a, F); b = np.array(b, F); rb = ra if rb is None else rb; ba = b - a; pa = p - a; h = cl((pa @ ba) / (ba @ ba)); q = pa - h[:, None] * ba; return ln(q[:, 0], q[:, 1], q[:, 2]) - (F(ra) + F(rb - ra) * h)
+    a = np.array(a, F); b = np.array(b, F); rb = ra if rb is None else rb; ba = b - a; pa = p - a; h = cl((pa @ ba) / (ba @ ba)); q = pa - h[:, None] * ba; return facet(q[:, 0], q[:, 1], q[:, 2]) - (F(ra) + F(rb - ra) * h)
 def rope(p, pts, ra, rb=None): # a bent rod through several points
     rb = ra if rb is None else rb; n = len(pts) - 1; d = None
     for i in range(n): e = cap(p, pts[i], pts[i + 1], mix(ra, rb, i / n), mix(ra, rb, (i + 1) / n)); d = e if d is None else np.minimum(d, e)
@@ -40,17 +44,17 @@ def curve(pts, n=16): # a smooth line through the points
     P = np.array([pts[0], *pts, pts[-1]], float); out = []; m = len(pts) - 1
     for i in range(n + 1): t = i / n * m; k = min(int(t), m - 1); f = t - k; a, b, c, d = P[k], P[k + 1], P[k + 2], P[k + 3]; out.append(0.5 * ((2 * b) + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3))
     return [tuple(v) for v in out]
-def box(p, w, h, d, ch=0.0, r=0.0): # half sizes; ch cuts the edges off, r rounds them
+def box(p, w, h, d, ch=0.0, r=0.0): # half sizes; ch cuts the edges off, r cuts them off too, more softly
     q = np.abs(p) - np.array([w, h, d], F)
-    if r: q = q + F(r); return ln(np.maximum(q[:, 0], 0), np.maximum(q[:, 1], 0), np.maximum(q[:, 2], 0)) + np.minimum(q.max(1), 0) - F(r)
+    ch = max(ch, r * 0.75)
     e = q.max(1)
     if ch: x, y, z = q.T; e = np.maximum(e, (np.maximum(np.maximum(x + y, y + z), x + z) + F(ch)) * R2)
     return e
 def join(a, b, ch=0.0): e = np.maximum(a, b); return np.maximum(e, (a + b + F(ch)) * R2) if ch else e # where both are, with the edge cut off
 def cyl(p, r, h, axis=1, ch=0.0, r2=None): # half height; r2 is the radius at the far end
-    a, b = [(1, 2), (0, 2), (0, 1)][axis]; w = p[:, axis]; rr = F(r) if r2 is None else F(r) + F(r2 - r) * cl((w + F(h)) / F(2 * h)); s = 1.0 if r2 is None else F(1 / np.hypot(1, (r2 - r) / (2 * h))); return join((ln(p[:, a], p[:, b]) - rr) * s, np.abs(w) - F(h), ch)
-def tube(p, r, t, h, axis=2, ch=0.0): a, b = [(1, 2), (0, 2), (0, 1)][axis]; return join(np.abs(ln(p[:, a], p[:, b]) - F(r)) - F(t), np.abs(p[:, axis]) - F(h), ch)
-def tor(p, R, r, axis=1): a, b = [(1, 2), (0, 2), (0, 1)][axis]; return ln(ln(p[:, a], p[:, b]) - F(R), p[:, axis]) - F(r)
+    a, b = [(1, 2), (0, 2), (0, 1)][axis]; w = p[:, axis]; rr = F(r) if r2 is None else F(r) + F(r2 - r) * cl((w + F(h)) / F(2 * h)); s = 1.0 if r2 is None else F(1 / np.hypot(1, (r2 - r) / (2 * h))); return join((facet(p[:, a], p[:, b]) - rr) * s, np.abs(w) - F(h), ch)
+def tube(p, r, t, h, axis=2, ch=0.0): a, b = [(1, 2), (0, 2), (0, 1)][axis]; return join(np.abs(facet(p[:, a], p[:, b]) - F(r)) - F(t), np.abs(p[:, axis]) - F(h), ch)
+def tor(p, R, r, axis=1): a, b = [(1, 2), (0, 2), (0, 1)][axis]; return facet(facet(p[:, a], p[:, b]) - F(R), p[:, axis]) - F(r)
 def ngon(p, n, r, h, axis=1, ch=0.0, turn=0.0): a, b = [(1, 2), (0, 2), (0, 1)][axis]; q = ring_of(p, n, axis, turn); return join(q[:, a] - F(r), np.abs(q[:, axis]) - F(h), ch)
 def poly(u, v, pts): # distance to a flat outline
     P = np.array(pts, F); d = np.full(len(u), 1e9, F); s = np.ones(len(u), bool); n = len(P)
@@ -167,20 +171,21 @@ class Group: # models that share one set of textures
     def bake(s, out):
         t = time.time(); s.unwrap(); N = s.size; C = np.zeros((N * N, 3), F); C[:] = 0.3; O = np.zeros((N * N, 3), F); O[:] = 0.5; S = np.ones((N * N, 3), F); done = np.zeros(N * N, bool); head = {}; blob = []; at_ = 0
         for q in s.pieces:
-            me = q['ob'].data; fn = q['fn']; n = len(me.loops); vi = np.empty(n, np.int32); me.loops.foreach_get('vertex_index', vi); V = np.empty(len(me.vertices) * 3, F); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3); uv = np.zeros((n, 2), F)
+            me = q['ob'].data; fn = q.get('fn'); n = len(me.loops); vi = np.empty(n, np.int32); me.loops.foreach_get('vertex_index', vi); V = np.empty(len(me.vertices) * 3, F); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3); uv = np.zeros((n, 2), F)
             if not q['glow']: u = np.empty(n * 2, F); me.uv_layers.active.data.foreach_get('uv', u); uv = u.reshape(-1, 2)
-            NV = grad(fn, V, q['vox']); key = np.concatenate([vi[:, None].astype(np.int64), np.round(uv * 65535).astype(np.int64)], 1); K, first, idx = np.unique(key, axis=0, return_index=True, return_inverse=True); idx = idx.reshape(-1); v = V[K[:, 0]]; nv = NV[K[:, 0]]; lo, hi = v.min(0), v.max(0); sc = (hi - lo).max()
+            NV = grad(fn, V, q['vox']) if fn else None; key = np.concatenate([vi[:, None].astype(np.int64), np.round(uv * 65535).astype(np.int64)] + ([] if fn else [np.round(q['N'].reshape(-1, 3) * 60).astype(np.int64)]), 1); K, first, idx = np.unique(key, axis=0, return_index=True, return_inverse=True); idx = idx.reshape(-1); v = V[K[:, 0]]; nv = NV[K[:, 0]] if fn else q['N'].reshape(-1, 3)[first]; lo, hi = v.min(0), v.max(0); sc = (hi - lo).max()
             A = np.zeros(len(v), dtype=[('p', '<u2', 4), ('n', 'i1', 4), ('uv', '<u2', 2)]); A['p'][:, :3] = np.round((v - lo) / sc * 65535); A['n'][:, :3] = np.round(nv * 127); A['uv'] = np.round(cl(uv[first]) * 65535); I = idx.astype('<u2' if len(v) < 65536 else '<u4'); b = A.tobytes() + I.tobytes(); b += bytes(-len(b) % 4); head[q['name']] = dict(at=at_, v=len(v), i=len(I), lo=[round(float(x), 5) for x in lo], s=round(float(sc), 6), **({'glow': q['glow']} if q['glow'] else {})); blob.append(b); at_ += len(b)
             if q['glow']: continue
-            X = V[vi].reshape(-1, 3, 3); U = uv.reshape(-1, 3, 2) * N - 0.5; px = []; ps = []
+            X = V[vi].reshape(-1, 3, 3); X = X if fn else np.concatenate([X, q['N'], q['A'], q['ao'][..., None], np.repeat(q['mat'][:, None, None], 3, 1)], 2).astype(F); U = uv.reshape(-1, 3, 2) * N - 0.5; px = []; ps = []
             for j in range(len(U)): # which spot of the surface each dot of the texture shows
                 a, b_, c = U[j]; den = (b_[1] - c[1]) * (a[0] - c[0]) + (c[0] - b_[0]) * (a[1] - c[1])
                 if abs(den) < 1e-9: continue
                 x0, y0 = np.floor(U[j].min(0) - 1.5).astype(int); x1, y1 = np.ceil(U[j].max(0) + 1.5).astype(int); x0, y0 = max(x0, 0), max(y0, 0); x1, y1 = min(x1, N - 1), min(y1, N - 1); gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); gx, gy = gx.ravel(), gy.ravel()
                 l0 = ((b_[1] - c[1]) * (gx - c[0]) + (c[0] - b_[0]) * (gy - c[1])) / den; l1 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / den; l2 = 1 - l0 - l1; big = max(np.abs(b_ - a).max(), np.abs(c - a).max(), np.abs(c - b_).max()); tol = -min(1.8 / max(abs(den) / big, 1e-3), 4); ok = np.minimum(np.minimum(l0, l1), l2) >= tol; inside = np.minimum(np.minimum(l0, l1), l2) >= -1e-4
                 if ok.any(): w = np.stack([l0, l1, l2], 1)[ok]; px.append(np.stack([gy[ok] * N + gx[ok], inside[ok]], 1)); ps.append(w @ X[j])
+            if not px: raise SystemExit(f"{q['name']} has no texture: {np.isnan(V).sum()} broken corners, uv {np.nanmin(uv)} to {np.nanmax(uv)}")
             px = np.concatenate(px); ps = np.concatenate(ps).astype(F); order = np.argsort(px[:, 1], kind='stable'); px, ps = px[order], ps[order]; _, last = np.unique(px[::-1, 0], return_index=True); keep = len(px) - 1 - last; px, ps = px[keep], ps[keep]; ok = ~done[px[:, 0]] | (px[:, 1] == 1); px, ps = px[ok], ps[ok]; done[px[:, 0]] |= px[:, 1] == 1
-            c, o, r = s.shade(q, ps); C[px[:, 0]] = c; O[px[:, 0]] = o; S[px[:, 0]] = r
+            c, o, r = s.shade(q, ps) if fn else __import__('poly').paint(q, ps); C[px[:, 0]] = c; O[px[:, 0]] = o; S[px[:, 0]] = r
         for _ in range(7): # let the colours run a little past the edges, so no seams show
             A = done.reshape(N, N); w = np.zeros((N, N), F); acc = [np.zeros((N, N, 3), F) for _ in range(3)]
             for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
