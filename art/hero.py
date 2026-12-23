@@ -102,35 +102,74 @@ ROWS = np.array([4, 16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 2
 def shell(a, y, k=1.0): # a point on the outside of the hair: angle from the front, and height
     w, f, b = (np.interp(y, ROWS, t) for t in (WIDE, BEFORE, BEHIND)); c, s = np.cos(a), np.sin(a); d = np.where(c > 0, 95 - f, b - 95); r = (np.abs(s / w) ** 2.2 + np.abs(c / d) ** 2.2) ** (-1 / 2.2) * k; return np.stack([CX + s * r, y + 0 * r, 95 - c * r], -1)
 def crown(z): return np.interp(z, [-10, 20, 50, 90, 125, 155], [40, 20, 11, 9, 13, 30])
-def hair():
-    rng = np.random.default_rng(12); V, N, U, T = [], [], [], []; count = 0; R = np.radians; pick = rng.uniform
-    def strand(P, w, col, lift, taper=0.5):
-        nonlocal count
-        P = np.asarray(P, F); m = len(P); t = np.linspace(0, 1, m); d = unit(np.gradient(P, axis=0)); out = P - np.array([CX, 104, 95], F); out[:, 1] *= 0.9; out = unit(out); a = unit(np.cross(d, out)); up = unit(np.cross(a, d)); up *= np.sign(np.einsum('ij,ij->i', up, out))[:, None]; ww = (w * np.interp(t, [0, 0.2, 0.6, 1], [0.7, 1, 0.95, taper]))[:, None]; tw = pick(-0.5, 0.5) * np.sin(t * 3 + pick(0, 6))[:, None]; e = unit(a + up * tw); L = P - e * ww / 2; Q = P + e * ww / 2; M_ = P + up * lift * w * 0.22; v = np.stack([L, M_, Q], 1).reshape(-1, 3); g = pick(-0.22, 0.22); nn = np.stack([unit(up + out * 0.5 - a * 0.8), unit(up + out * 0.5 + a * g), unit(up + out * 0.5 + a * 0.8)], 1).reshape(-1, 3); u0 = col / 8
-        uv = np.stack([np.tile([u0 + 0.004, u0 + 0.0625, u0 + 0.121], m), np.repeat(1 - t * 0.985 - 0.005, 3)], 1); V.append(place(v)); nn = nn * [1, -1, -1]; N.append(nn); U.append(uv); W = place(v)
-        for i in range(m - 1):
-            for q in range(2):
-                a_, b_ = i * 3 + q, i * 3 + q + 1
-                for z in ((a_, b_, b_ + 3), (a_, b_ + 3, a_ + 3)): z = z if np.dot(np.cross(W[z[1]] - W[z[0]], W[z[2]] - W[z[0]]), nn[z[0]]) > 0 else z[::-1]; T.append(tuple(count + k for k in z))
-        count += m * 3
-    def lock(d0, y0, d1, y1, k0, k1, w, s, curl=7.0, flick=0.0, part=None, m=9): # angles in degrees from the front, on side s
-        t = np.linspace(0, 1, m); ph = pick(0, 6.3); turn = pick(0.75, 1.25) * 2 * np.pi; y = y0 + (y1 - y0) * t + np.sin(t * turn + ph) * 2.0 * t; y = np.maximum(y, 14); d = d0 + (d1 - d0) * sm(0, 1, t) ** 0.9 + (np.sin(t * turn + ph) - np.sin(ph)) * curl * (0.25 + 0.75 * t); k = k0 + (k1 - k0) * t ** 0.8 + np.sin(t * np.pi) * pick(0.02, 0.06) + np.sin(t * turn * 1.3 + ph) * 0.022 + flick * t ** 3; P = shell(R(d) * s, y, k)
-        if part is not None: r = np.stack([np.full(m, CX + s * 1.0), np.full(m, crown(part) + 4.0), np.full(m, part)], 1); e = sm(0, 0.5, t)[:, None]; P = r * (1 - e) + P * e; P[:, 1] = np.maximum(P[:, 1] - np.sin(np.clip(t / 0.5, 0, 1) * np.pi) * pick(3, 7), crown(P[:, 2]) - 7)
-        strand(P, w * pick(0.8, 1.25), int(rng.integers(0, 8)), pick(0.7, 1.3))
-    ends = lambda d: np.interp(d, [0, 4, 8, 14, 20, 28, 40, 60, 75, 84, 100, 112, 125, 180], [64, 78, 110, 136, 142, 148, 156, 170, 178, 158, 156, 194, 232, 244]) # how far down the hair reaches
+# The hair is one sculpted shape, coloured from the hair-only pictures (front, back, both sides and top), with their ragged outlines around it and loose locks on top.
+def hair_view(x0, x1, y0, y1): # cut one picture out: its colours, how much of each dot is hair, and where the hair ends
+    I = HEAD[y0:y1, x0:x1].copy(); bg = np.median(np.concatenate([I[:4].reshape(-1, 3), I[:, :3].reshape(-1, 3), I[:, -3:].reshape(-1, 3)]), 0); near = (np.abs(blur(I, 1) - bg).max(-1) < 0.034); out = np.zeros(near.shape, bool); out[0] = out[-1] = True; out[:, 0] = out[:, -1] = True; out &= near
+    while True:
+        n = grow(out, 1) & near
+        if n.sum() == out.sum(): break
+        out = n
+    ok = ~out; solid = grow(~grow(grow(~ok, 2), 0), 0); big = blur(ok[..., None].astype(F), 6)[..., 0] > 0.3; ok &= big; ys, xs = np.nonzero(big & ok); C = fill(I, ~grow(~ok, 1)); return C, blur(ok[..., None].astype(F), 1), np.array([*np.percentile(xs, [0.2, 99.8]), *np.percentile(ys, [0.2, 99.8])])
+VIEWS = dict(front=(8, 264, 370, 586), left=(276, 532, 372, 604), back=(540, 768, 376, 606), right=(764, 1004, 372, 604), top=(1008, 1264, 392, 620))
+SPAN = dict(front=(18, 263, 4, 197), back=(18, 263, 4, 228), side=(-55, 193, 4, 226), top=(18, 263, 193, -52)) # the same edges, measured on the head
+MID = np.array([CX, 112, 90], F)
+def seen(view, p): # colour and cover at points around the head
+    C, A, (x0, x1, y0, y1) = view[1]; n = view[0]; x, y, z = p.T
+    if n == 'front': u, v, q = x, y + 25 * sm(85, 125, y) * sm(88, 62, np.abs(x - CX)), SPAN['front']
+    elif n == 'back': u, v, q = 2 * CX - x, y, SPAN['back']
+    elif n == 'left': u, v, q = z, y, SPAN['side']
+    elif n == 'right': u, v, q = -z, y, (-SPAN['side'][1], -SPAN['side'][0], *SPAN['side'][2:])
+    else: u, v, q = x, z, SPAN['top']
+    u = x0 + (u - q[0]) / (q[1] - q[0]) * (x1 - x0); v = y0 + (v - q[2]) / (q[3] - q[2]) * (y1 - y0); return look_at(C, u, v), look_at(np.repeat(A, 3, 2), u, v)[:, 0] * ((u > 0) & (v > 0) & (u < C.shape[1] - 1) & (v < C.shape[0] - 1))
+def radius(d, k): # how far the outside of the hair is from the middle in each direction
+    lo, hi = np.zeros(len(d), F), np.full(len(d), 260, F)
+    for _ in range(18):
+        r = (lo + hi) / 2; p = MID + d * r[:, None]; y = p[:, 1]; w, f, b = (np.interp(y, [2, *ROWS, 246], [4, *t, t[-1] - e]) for t, e in ((WIDE, 14), (BEFORE, 0), (BEHIND, 14))); dz = p[:, 2] - 95; q = np.where(dz < 0, 95 - f, b - 95); inside = (np.abs((p[:, 0] - CX) / w) ** 2.1 + np.abs(dz / q) ** 2.1 < k * k) & (y > 5) & (y < 246); lo = np.where(inside, r, lo); hi = np.where(inside, hi, r)
+    return lo
+def unfold(u, v): # a square laid over a ball, with the top of the head in its middle
+    x, z = u * 2 - 1, v * 2 - 1; y = 1 - np.abs(x) - np.abs(z); t = np.maximum(-y, 0); return unit(np.stack([x - np.sign(x) * t, -y, z - np.sign(z) * t], -1).astype(F))
+def around_edge(I, k): # what lies past the edges of the unfolded square, so that they join up
+    I = np.concatenate([I[:k][::-1, ::-1], I, I[-k:][::-1, ::-1]], 0); return np.concatenate([I[:, :k][::-1, ::-1], I, I[:, -k:][::-1, ::-1]], 1)
+def soft(I, n, k=48): return blur(around_edge(I, k), n)[k:-k, k:-k]
+def fit_shape(views): # the size of the hair at each height above the ears, from its outlines
+    global WIDE, BEFORE, BEHIND; get = dict(views); WIDE, BEFORE, BEHIND = WIDE.copy(), BEFORE.copy(), BEHIND.copy()
+    def reach(name, q, y): _, A, (x0, x1, y0, y1) = get[name]; k = blur(A.astype(F), 12)[..., 0]; row = int(np.clip(y0 + (y - q[2]) / (q[3] - q[2]) * (y1 - y0), 0, len(k) - 1)); on = np.nonzero(k[row] > 0.5)[0]; return (q[0] + (on[[0, -1]] - x0) / (x1 - x0) * (q[1] - q[0])) if len(on) else np.array([90., 91.])
+    for i, y in enumerate(ROWS):
+        if y > 132: break
+        a, b = reach('front', SPAN['front'], max(y, 9)); WIDE[i] = max((b - a) / 2, 16); BEFORE[i], BEHIND[i] = reach('left', SPAN['side'], max(y, 9))
+    even = lambda t: np.concatenate([t[:1], (t[:-2] + 2 * t[1:-1] + t[2:]) / 4, t[-1:]]); BEFORE[:] = even(even(np.minimum(BEFORE, 60))); WIDE[:] = even(WIDE); BEHIND[:] = np.maximum(BEHIND, 118); print('shape at each height', WIDE.round(), BEFORE.round(), BEHIND.round())
+def paint_hair(n, views): # colour, cover and relief for the whole shape
+    v, u = (np.mgrid[0:n, 0:n].astype(F) + 0.5) / n; d = unfold(u.ravel(), v.ravel()); r = radius(d, 0.97); r = soft(r.reshape(n, n, 1), 14).ravel(); P = (MID + d * r[:, None]).reshape(n, n, 3); Q = around_edge(P, 4); N = unit(np.cross(np.roll(Q, -3, 1) - np.roll(Q, 3, 1), np.roll(Q, -3, 0) - np.roll(Q, 3, 0))[4:-4, 4:-4].reshape(-1, 3)); N *= np.sign((N * d).sum(1))[:, None]; p = P.reshape(-1, 3)
+    way = dict(front=(0, 0, -1), back=(0, 0, 1), left=(1, 0, 0), right=(-1, 0, 0), top=(0, -1, 0)); C = 0; A = 0; W = 0; g = (noise(p * 0.05, 1, 3) - 0.5) * 0.25
+    for w in views: k = np.maximum(N @ np.array(way[w[0]], F) + g * (1 if w[0] in ('left', 'right') else -1), 0) ** 14 + 1e-9; k = k * (0.12 if w[0] == 'top' else 1); c, a = seen(w, p); C = C + c * (k * (0.1 + a))[:, None]; A = A + a * k; W = W + k; 
+    K_ = A + 0.1 * W; C = C / K_[:, None]; A = A / W; A = np.where((p[:, 1] < 80), 1, A); return C.reshape(n, n, 3), A.reshape(n, n), r.reshape(n, n)
+def hair(views, C, A, R_):
+    rng = np.random.default_rng(12); V, N, U, T = [], [], [], []; count = 0; R = np.radians; pick = rng.uniform; atlas = lambda x, y, w, h, uv: np.stack([x + uv[..., 0] * w, 1 - (y + uv[..., 1] * h)], -1)
+    def put(v, n, uv, t): nonlocal count; t = np.asarray(t); wrong = (np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]) * n[t].sum(1)).sum(1) < 0; t = np.where(wrong[:, None], t[:, ::-1], t); V.append(place(v)); N.append(unit(n * np.array([1, -1, -1], F))); U.append(uv); T.extend((np.asarray(t) + count).tolist()); count += len(v)
+    # the shape
+    m = 104; n = len(A); g = np.arange(m + 1) / m; u, v = np.meshgrid(g, g); d = unfold(u.ravel(), v.ravel()); at = lambda I: look_at(np.repeat(I[..., None], 3, 2), u.ravel() * n - 0.5, v.ravel() * n - 0.5)[:, 0]; L = C.mean(-1)[..., None]; L = (soft(L, 10) - soft(L, 160))[..., 0]; L = np.clip(L / L.std(), -2.2, 2.2); r = at(R_) + at(L) * 2.0; P = MID + d * r[:, None]; r = r - 7 * np.exp(-((P[:, 0] - CX) / 8) ** 2) * sm(120, 80, P[:, 2]) * sm(110, 90, P[:, 1]); P = MID + d * r[:, None]; i, j = np.meshgrid(np.arange(m), np.arange(m)); q = (j * (m + 1) + i).ravel(); same = (((i < m // 2) == (j < m // 2))).ravel(); a_, b_, c_, d_ = q, q + 1, q + m + 1, q + m + 2
+    t = np.concatenate([np.stack([a_, b_, c_], 1)[same], np.stack([b_, d_, c_], 1)[same], np.stack([a_, b_, d_], 1)[~same], np.stack([a_, d_, c_], 1)[~same]]); fn = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); turn = (fn * (P[t].mean(1) - MID)).sum(1) < 0; fn[turn] *= -1; nn = np.zeros_like(P)
+    for k in range(3): np.add.at(nn, t[:, k], fn)
+    near = blur(A[..., None], 8)[..., 0]; cover = at(near); mid = P[t].mean(1); t = t[(cover[t].max(1) > 0.04) & (mid[:, 1] < 240)]; flip = ((np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]) * (P[t].mean(1) - MID)).sum(1) > 0); t = np.where(flip[:, None], t, t[:, ::-1]); edge = (np.minimum(u, 1 - u).ravel() < 1e-6) | (np.minimum(v, 1 - v).ravel() < 1e-6); nn = unit(nn); nn[edge] = d[edge]; put(P, unit(nn + d * 0.9 + np.array([0, -0.3, 0], F)), atlas(0, 0, 0.5, 1, np.stack([u.ravel(), v.ravel()], 1)), t); print('shape', len(t))
+    # the outlines of the pictures, standing around it
+    def sheet(k, name, ix, iy, to, normal, inner):
+        C1, A1, _ = dict(views)[name]; h, w = A1.shape[:2]; s = 9; nx, ny = w // s + 1, h // s + 1; gx, gy = np.meshgrid(np.minimum(np.arange(nx + 1) * s, w - 1), np.minimum(np.arange(ny + 1) * s, h - 1)); x0, x1, y0, y1 = dict(views)[name][2]; q = ix; cx = q[0] + (gx - x0) / (x1 - x0) * (q[1] - q[0]); cy = q[2] + (gy - y0) / (y1 - y0) * (q[3] - q[2]); p = to(cx.ravel(), cy.ravel()); a = blur(A1.astype(F), 8)[..., 0][gy, gx].ravel(); dd = unit(p - MID); rr = np.linalg.norm(p - MID, axis=1); outside = rr > radius(dd, 0.97) - inner; i, j = np.meshgrid(np.arange(nx), np.arange(ny)); b = (j * (nx + 1) + i).ravel(); t = np.concatenate([np.stack([b, b + 1, b + nx + 2], 1), np.stack([b, b + nx + 2, b + nx + 1], 1)]); t = t[(a[t].max(1) > 0.08) & outside[t].any(1) & (p[t][:, :, 2].min(1) > (24 if name in ('left', 'right') else -99))]; bx, by = k % 2, k // 2; put(p, unit(dd + np.array([0, -0.25, 0], F) + np.array(normal, F) * 0.3), atlas(0.5 + bx * 0.125, by * 0.25, w / 2048, h / 1024, np.stack([gx.ravel() / w, gy.ravel() / h], 1)), t)
+    one = lambda x, c: np.full_like(x, c)
+    sheet(0, 'front', SPAN['front'], 0, lambda x, y: np.stack([x, y, 72 + 0 * y], 1), (0, 0, -1), 3); sheet(1, 'left', SPAN['side'], 0, lambda z, y: np.stack([one(z, CX + 34), y, z], 1), (1, 0, 0), 3)
+    sheet(2, 'back', SPAN['back'], 0, lambda x, y: np.stack([2 * CX - x, y, 116 + 0 * y], 1), (0, 0, 1), 3); sheet(3, 'right', (-SPAN['side'][1], -SPAN['side'][0], *SPAN['side'][2:]), 0, lambda z, y: np.stack([one(z, CX - 34), y, -z], 1), (-1, 0, 0), 3)
+    # loose locks
+    def lock(d0, y0, d1, y1, k0, k1, w, s, curl, flick, m=9): # angles in degrees from the front, on side s
+        t = np.linspace(0, 1, m); ph = pick(0, 6.3); turn = pick(0.8, 1.3) * 2 * np.pi; y = np.maximum(y0 + (y1 - y0) * t + np.sin(t * turn + ph) * 2.0 * t, 12); d = d0 + (d1 - d0) * t + (np.sin(t * turn + ph) - np.sin(ph)) * curl * (0.25 + 0.75 * t); k = k0 + (k1 - k0) * t ** 0.8 + np.sin(t * turn * 1.3 + ph) * 0.02 + flick * t ** 3; P = shell(R(d) * s, y, k); e = unit(np.gradient(P, axis=0)); out = unit(P - MID); a = unit(np.cross(e, out)); up = unit(np.cross(a, e)); up *= np.sign((up * out).sum(1))[:, None]; ww = (w * pick(0.8, 1.2) * np.interp(t, [0, 0.25, 0.6, 1], [0.6, 1, 0.9, 0.35]))[:, None]; tw = pick(-0.5, 0.5) * np.sin(t * 3 + ph)[:, None]; e = unit(a + up * tw)
+        v = np.stack([P - e * ww / 2, P + up * w * 0.2, P + e * ww / 2], 1).reshape(-1, 3); nn = np.stack([out - a * 0.7, out + a * 0, out + a * 0.7], 1).reshape(-1, 3); c = int(rng.integers(0, 8)); uv = np.stack([np.tile([c / 8 + 0.004, c / 8 + 0.0625, c / 8 + 0.121], m), np.repeat(t * 0.985 + 0.005, 3)], 1); i = np.arange(m - 1)[:, None] * 3 + np.arange(2)[None]; i = i.ravel(); put(v, nn, atlas(0.75, 0, 0.25, 0.9, uv), np.concatenate([np.stack([i, i + 1, i + 4], 1), np.stack([i, i + 4, i + 3], 1)]))
+    ends = lambda d: np.interp(d, [0, 14, 28, 60, 75, 84, 100, 112, 125, 180], [78, 136, 148, 172, 180, 158, 156, 194, 226, 236])
     for s in (-1, 1):
-        for y0, y1, many, k0, k1, w in ((24, 100, 20, 0.9, 1.0, 24), (46, 128, 24, 0.9, 1.0, 23), (76, 156, 24, 0.87, 1.0, 21), (104, 184, 22, 0.83, 0.98, 19), (136, 212, 19, 0.78, 0.95, 17), (168, 246, 20, 0.76, 0.9, 16)): # row over row, like tiles
-            for i in range(many):
-                d = 26 + (i + pick(0, 1)) / many * 156; e = ends(d); b = min(y1 + pick(-12, 12), e + pick(-14, 7) + 9 * np.sin(d * 0.42 + s)); a = b - (y1 - y0) * pick(0.85, 1.2)
-                if y0 > e - 14: continue
-                back = np.interp(d, [26, 50, 80, 130, 180], [2, 14, 26, 16, 0]); lock(d - back + pick(-8, 8), a, d + pick(-8, 8), b, k0, k1 + pick(-0.05, 0.06), w * pick(0.75, 1.25), s, 7.5, pick(-0.06, 0.2), None, 12)
-        for i in range(46): d = 16 + (i + pick(0, 1)) / 46 * 164; b = min(ends(d), pick(80, 140)); z = np.interp(d, [0, 40, 90, 140, 180], [12, 22, 66, 118, 142]) + pick(-9, 9); lock(d * 0.86, 16, d + pick(-6, 6), b, 0.95, pick(0.98, 1.06), 24, s, 10, pick(-0.04, 0.12), z, 13) # over the top, from the parting
-        for i in range(38): d = 6 + ((i + pick(0, 1)) / 38) ** 1.15 * 50; lock(max(2, d * 0.45), 22, d + pick(-3, 3), ends(d) + pick(-22, 5) + 9 * np.sin(d * 0.6 + s), 0.95, pick(0.86, 0.99), pick(10, 17), s, 6, pick(-0.1, 0.03), pick(4, 24), 13) # the fringe
-        for i in range(44): d = 30 + pick(0, 150); b = min(ends(d) + 6, pick(60, 226)); lock(d - pick(4, 24), b - pick(45, 70), d + pick(-12, 12), b, 0.97, pick(1.02, 1.12), pick(8, 14), s, 8, pick(-0.02, 0.12), None, 12) # loose locks that stick out
-        for i in range(9): d = 64 + pick(0, 18); lock(d - 8, 88, d, pick(160, 186), 0.84, pick(0.74, 0.86), 9, s, 4) # beside the ears
-    m, n = 34, 9; hang = lambda d: np.interp(d, [0, 25, 45, 62, 78, 90, 112, 130, 180], [58, 72, 92, 118, 146, 138, 168, 206, 216]); a = np.linspace(-np.pi, np.pi, m + 1)[:-1]; D = np.degrees(np.abs(a)); G = np.array([shell(a, 16 + (hang(D) - 16) * t, 0.86 if t < 0.95 else 0.76) for t in np.linspace(0, 1, n)]); q = G.reshape(-1, 3); nn = unit(q - np.array([CX, 100, 95], F)) * [1, -1, -1]; i = np.arange(m); j = (i + 1) % m; b = count; V.append(place(np.concatenate([q, [[CX, 11, 80]]]))); N.append(np.concatenate([nn, [[0, 1, 0]]]).astype(F)); U.append(np.tile(np.array([[0.999, 0.001]], F), (len(q) + 1, 1)))
-    for r in range(n - 1): T.extend(np.concatenate([np.stack([b + r * m + i, b + (r + 1) * m + j, b + r * m + j], 1), np.stack([b + r * m + i, b + (r + 1) * m + i, b + (r + 1) * m + j], 1)]).tolist())
-    T.extend(np.stack([b + i, b + j, 0 * i + b + m * n], 1).tolist()); return np.concatenate(V), unit(np.concatenate(N)), np.concatenate(U).astype(F), np.array(T)
+        for i in range(LOOSE): d = 42 + (i + pick(0, 1)) / LOOSE * 136; b = min(ends(d) + pick(-6, 8), pick(50, 240)); lock(d - pick(4, 26), b - pick(40, 62), d + pick(-8, 8), b, 0.955, pick(1.0, 1.07), pick(8, 15), s, 8, pick(0, 0.1))
+        for i in range(15): d = 13 + (i + pick(0, 1)) / 15 * 42; lock(d - pick(2, 9), 84, d + pick(-5, 5), pick(126, 150), 0.86, pick(0.88, 0.97), pick(5, 10), s, 4, pick(-0.05, 0.02)) # the tips of the fringe
+    # the scalp under it
+    m, n = 34, 9; hang = lambda d: np.interp(d, [0, 25, 45, 62, 78, 90, 112, 130, 180], [58, 72, 92, 118, 146, 138, 168, 206, 216]); a = np.linspace(-np.pi, np.pi, m + 1)[:-1]; D = np.degrees(np.abs(a)); q = np.array([shell(a, 16 + (hang(D) - 16) * t, 0.84 if t < 0.95 else 0.76) for t in np.linspace(0, 1, n)]).reshape(-1, 3); q = np.concatenate([q, [[CX, 14, 80]]]); i = np.arange(m); j = (i + 1) % m; t = [np.stack([i, j, 0 * i + m * n], 1)]
+    for r in range(n - 1): t += [np.stack([r * m + i, (r + 1) * m + j, r * m + j], 1), np.stack([r * m + i, (r + 1) * m + i, (r + 1) * m + j], 1)]
+    put(q, unit(q - MID), np.tile(np.array([[0.998, 0.004]], F), (len(q), 1)), np.concatenate(t)); return np.concatenate(V), np.concatenate(N), np.concatenate(U).astype(F), np.array(T)
+LOOSE = 30; SHADE = 1.15
 def strands(): # one picture with eight different locks of hair, and a solid dark corner for the scalp
     W, H = 1024, 1024; rng = np.random.default_rng(5); C = np.zeros((H, W, 3), F); A = np.zeros((H, W), F); base = np.array([0.054, 0.045, 0.043], F); t = np.linspace(0, 1, H).astype(F); r = np.arange(H)
     for c in range(8):
@@ -140,8 +179,10 @@ def strands(): # one picture with eight different locks of hair, and a solid dar
             for dx in range(-4, 5): X = np.round(x).astype(int) + dx; k = cl(th / 2 + 0.7 - np.abs(X - x)) * (t < ln_); X = np.clip(X, c * 128 + 1, c * 128 + 125); shade = (1 - np.abs(X - x) / 4.5)[:, None]; C[r, X] = C[r, X] * (1 - k[:, None]) + tone * (0.7 + 0.5 * shade) * k[:, None]; A[r, X] = np.maximum(A[r, X], k)
     C *= np.interp(t, [0, 0.15, 0.35, 0.5, 0.7, 1], [0.2, 0.32, 1.1, 1.9, 0.9, 0.6])[:, None, None]; C = fill(C, A > 0.05); C[-8:, -8:] = [0.045, 0.037, 0.035]; A[-8:, -8:] = 1; return C, A
 def save_hair(out):
-    C, A = strands(); H, W = A.shape; im = bpy.data.images.new('hair', W, H, alpha=True); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'CHANNEL_PACKED'; D = np.concatenate([cl(C), A[..., None]], 2)[::-1].astype(F); im.pixels.foreach_set(D.ravel()); f = bpy.context.scene.render.image_settings; f.file_format = 'WEBP'; f.color_mode = 'RGBA'; f.quality = 88; p = os.path.join(out, 'hair-c.webp'); im.filepath_raw = p; im.file_format = 'WEBP'; im.save(filepath=p, quality=88)
-    V, N, U, T = hair(); V = V - np.array(HEADPIVOT, F); lo, hi = V.min(0), V.max(0); sc = (hi - lo).max(); B = np.zeros(len(V), dtype=[('p', '<u2', 4), ('n', 'i1', 4), ('uv', '<u2', 2)]); B['p'][:, :3] = np.round((V - lo) / sc * 65535); B['n'][:, :3] = np.round(N * 127); B['uv'] = np.round(cl(U) * 65535); I = T.reshape(-1).astype('<u2'); b = B.tobytes() + I.tobytes(); b += bytes(-len(b) % 4); h = json.dumps({'hair': dict(at=0, v=len(V), i=len(I), lo=[round(float(x), 5) for x in lo], s=round(float(sc), 6))}, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); open(os.path.join(out, 'hair.bin'), 'wb').write(struct.pack('<I', len(h)) + h + b); print(f'hair: {len(T)} faces', flush=True)
+    views = [(n, hair_view(x0, x1, y0, y1)) for n, (x0, x1, y0, y1) in VIEWS.items()]; fit_shape(views); hc, ha, hr = paint_hair(1024, views); sc_, sa = strands(); C = np.zeros((1024, 2048, 3), F); A = np.zeros((1024, 2048), F); C[:, :1024] = hc; A[:, :1024] = ha
+    for k, (n, (c, a, _)) in enumerate([views[i] for i in (0, 1, 2, 3, 4)]): h, w = a.shape[:2]; h, w = min(h, 256), min(w, 256); x, y = 1024 + k % 2 * 256, k // 2 * 256; C[y:y + 256, x:x + 256] = c[:h, :w].mean((0, 1)); C[y:y + h, x:x + w] = c[:h, :w]; A[y + 3:y + h - 3, x + 3:x + w - 3] = a[3:h - 3, 3:w - 3, 0]
+    ys = (np.arange(921) / 921 * 1024).astype(int); C[:921, 1536:] = sc_[ys][:, ::2] * hc[ha > 0.6].mean() / sc_[sa > 0.5].mean() * 0.8; A[:921, 1536:] = sa[ys][:, ::2]; C[-20:, 2020:] = 0.05; A[-20:, 2020:] = 1; g_ = C.mean(-1, keepdims=True); C = C * SHADE * np.clip(g_ / 0.13, 0.4, 2.4) ** 0.65; C[:, 1024:1536] = np.minimum(C[:, 1024:1536], 0.17) * 0.8; H, W = A.shape; im = bpy.data.images.new('hair', W, H, alpha=True); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'CHANNEL_PACKED'; D = np.concatenate([cl(C), A[..., None]], 2)[::-1].astype(F); im.pixels.foreach_set(D.ravel()); f = bpy.context.scene.render.image_settings; f.file_format = 'WEBP'; f.color_mode = 'RGBA'; f.quality = 88; p = os.path.join(out, 'hair-c.webp'); im.filepath_raw = p; im.file_format = 'WEBP'; im.save(filepath=p, quality=88)
+    V, N, U, T = hair(views, hc, ha, hr); V = V - np.array(HEADPIVOT, F); lo, hi = V.min(0), V.max(0); sc = (hi - lo).max(); B = np.zeros(len(V), dtype=[('p', '<u2', 4), ('n', 'i1', 4), ('uv', '<u2', 2)]); B['p'][:, :3] = np.round((V - lo) / sc * 65535); B['n'][:, :3] = np.round(N * 127); B['uv'] = np.round(cl(U) * 65535); I = T.reshape(-1).astype('<u2'); b = B.tobytes() + I.tobytes(); b += bytes(-len(b) % 4); h = json.dumps({'hair': dict(at=0, v=len(V), i=len(I), lo=[round(float(x), 5) for x in lo], s=round(float(sc), 6))}, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); open(os.path.join(out, 'hair.bin'), 'wb').write(struct.pack('<I', len(h)) + h + b); print(f'hair: {len(T)} faces', flush=True)
 HEADPIVOT = (0, 1.69, 0.012)
 
 # ---------- clothes ----------
