@@ -1,7 +1,10 @@
 // Checks every model and every style against the art rules: node maze/audit.mjs
 // Models: broken numbers, empty shapes, missing materials, smooth shading, normals that point inwards, too many triangles, clips without movement, odd scales. Styles: round corners. Code: round primitives that can be seen.
 import fs from 'fs';
-const dir = new URL('./art/', import.meta.url), bad = [], notes = [], rows = []; const SIZE = { 5126: 4, 5125: 4, 5123: 2, 5122: 2, 5121: 1, 5120: 1 }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, READ = { 5126: 'readFloatLE', 5125: 'readUInt32LE', 5123: 'readUInt16LE', 5122: 'readInt16LE', 5121: 'readUInt8', 5120: 'readInt8' }, FULL = { 5125: 4294967295, 5123: 65535, 5122: 32767, 5121: 255, 5120: 127 };
+import { spawnSync } from 'child_process';
+import { fileURLToPath } from 'url';
+const packed = spawnSync(process.execPath, [fileURLToPath(new URL('./pack.mjs', import.meta.url)), 'check'], { encoding: 'utf8' });
+const dir = new URL('./art/', import.meta.url), bad = packed.status ? [(packed.stdout + packed.stderr).trim()] : [], notes = [], rows = []; const SIZE = { 5126: 4, 5125: 4, 5123: 2, 5122: 2, 5121: 1, 5120: 1 }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, READ = { 5126: 'readFloatLE', 5125: 'readUInt32LE', 5123: 'readUInt16LE', 5122: 'readInt16LE', 5121: 'readUInt8', 5120: 'readInt8' }, FULL = { 5125: 4294967295, 5123: 65535, 5122: 32767, 5121: 255, 5120: 127 };
 const LIMIT = (f) => (/enemy_/.test(f) ? 45000 : /runner_r01/.test(f) ? 35000 : /first_person/.test(f) ? 20000 : /weapon_/.test(f) ? 12000 : /door/.test(f) ? 45000 : Infinity);
 for (const f of fs.readdirSync(dir).filter((q) => q.endsWith('.glb'))) {
   const b = fs.readFileSync(new URL(f, dir)), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = b.subarray(20 + n + 8), odd = (j.extensionsUsed || []).filter((e) => /draco|meshopt/i.test(e)); if (odd.length) { bad.push(`${f}: packed with ${odd}, not checked`); continue; }

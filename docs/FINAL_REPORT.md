@@ -2,6 +2,8 @@
 
 Version 0.17.0. Phases 0 to 12 of `DEAD_END_MASTER_PLAN.md` are done and published.
 
+Version 0.18.0 loads faster and adds a Lowest picture quality for weak computers. Measurements are at the end of `TEST_RESULTS.md`.
+
 ## Speed
 
 Measured on one computer: GTX 1070 Ti, Chromium in the desktop app, 1366 x 768 unless stated.

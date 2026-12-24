@@ -215,3 +215,25 @@ Not tested: how anything sounds to a person, separate computers, three people at
 ## Speed, repeated rounds and pictures, 24 December 2026
 
 See `FINAL_REPORT.md`. All tests were run again and pass: `puzzles`, `helpers` (two parts), `sound`, `blueprint`, `layout`, `exit`, `enemies`, `audit`, `test.mjs 0`, `4 1`, `4 5`, `4 9` and `node test.js`.
+
+## 0.18.0, loading and weak computers
+
+24 December 2026. Hidden Edge with an empty profile on a GTX 1070 Ti computer, local server. Weak computers were simulated, not real ones.
+
+| Check | Result |
+| --- | --- |
+| First visit, 20 Mbit line | Menu after 9.8 s, everything prepared after 12.6 s. An earlier build of this version took 16.3 s, and one check of the live 0.17.0 took 52 s |
+| Download before the menu / with everything | 10.8 MB / about 16 MB, with the full-size pictures arriving while the menu is open. 0.17.0 sent about 20 MB first |
+| No graphics card (software drawing) | Menu after 8.8 s at 20 Mbit (was about 70 s without a line limit), 7.5 pictures a second in play (was 2.2). Slow, and the menu says so |
+| Processor slowed 4 times | 29 to 51 pictures a second on Low, about 44 on Lowest |
+| Processor slowed 6 times | About 23 on Low, 25 on Lowest, measured before Low was made sharper |
+| Slow spell during play | Fewer pixels, then a lower quality. Goes back when that makes no difference or the spell is over, and nothing is saved. Never below 0.72 of full size outside Lowest |
+| Choice on the first visit, GTX 1070 Ti | High. The live 0.17.0 chose Low in a real window and drew 236 x 249 pixels for 555 x 585 |
+| Full-size pictures on High | All 32 within 2 s of the preparation |
+| No WebGL 2 | A message says what to do |
+| Graphics card lost and restored | A message, then the page reloads |
+| Packed models against the originals | 28 models, every triangle there, largest position error 0.08 mm |
+| Lowest in all 11 themes, and as Architect and Oracle | Looked at in pictures |
+| Online room, Lowest at 4 times slower with High | Same Runner position and enemies |
+
+Not tested: a real weak computer or integrated graphics, little memory, other browsers, the live site with this version.

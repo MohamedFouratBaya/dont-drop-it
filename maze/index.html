@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="__BUILD__">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="__BUILD__"><meta name="art" content="__ART__">
 <title>Dead End</title><meta name="description" content="A 3D maze game for one to three people. One builds the maze, one fights through it, one watches from above.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 2h12v12H8V8' fill='none' stroke='%23f0a63c' stroke-width='3'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wdth,wght@75..112,100..800&display=swap" media="print" onload="this.media='all'">
 <script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/three/addons/"}}</script>
-<link rel="stylesheet" href="ui.css"></head><body>
+<link rel="stylesheet" href="ui.css"><!--ahead--></head><body>
 <canvas id="c" tabindex="-1" aria-label="Game view"></canvas>
 <div class="hud" id="hud" hidden>
   <div id="runnerHud"><div id="scope" hidden><svg viewBox="-100 -100 200 200"><path d="M92.4 38.3L38.3 92.4L-38.3 92.4L-92.4 38.3L-92.4 -38.3L-38.3 -92.4L38.3 -92.4L92.4 -38.3Z" stroke-width="5"/><path d="M-94 0H-14M14 0H94M0 94V14M0 -94V-60"/><path d="M-60 -4V4M-45 -3V3M-30 -4V4M60 -4V4M45 -3V3M30 -4V4M-3 30H3M-4 45H4M-3 60H3"/><path class="lit" d="M-9 0H-3M3 0H9M0 3V9M0 -9V-3"/><path class="lit" d="M-.5 0H.5"/></svg></div><div id="pit"></div><div id="hurt"></div><div id="from"></div><div id="aim" hidden><div class="cells"></div></div><div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 26 26"><path d="M3 3l6 6M23 3l-6 6M3 23l6-6M23 23l-6-6"/></svg></div>

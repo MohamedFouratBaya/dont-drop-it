@@ -19,12 +19,17 @@ export function bake(group, shadow = true) {
 }
 // ---------- sculpted pieces ----------
 // Made by art/build.py in Blender. Every group is one file of shapes and three textures: colour, which way the surface faces, and how rough or metallic it is.
-const art = new Map();
+const art = new Map(), blurry = []; // blurry: pictures that are still at half their size
+const bitmap = async (r) => createImageBitmap(await r.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+// Swaps in the sharp pictures one after the other, while the game is already running.
+export async function sharpen(rest, many = 4) { await Promise.all(Array.from({ length: many }, () => some(rest))); }
+async function some(rest) { while (blurry.length) { const [t, url, get] = blurry.shift(); try { const im = await get(url); await rest(); t.dispose(); t.image = im; t.needsUpdate = true; } catch { /* the smaller one stays */ } } }
+export const later = (t, url, get) => blurry.push([t, url, get]);
 export async function load(names, v = '', tell = () => {}) {
   let got = 0; const get = async (url) => { for (let i = 0; ; i++) try { const r = await fetch(url); if (!r.ok) throw new Error(`${url} did not load`); return r; } catch (e) { if (i > 1) throw Object.assign(e, { art: true }); await new Promise((r) => setTimeout(r, 700)); } }, done = (x) => { tell(++got / names.length / 4); return x; };
   await Promise.all(names.map(async (n) => {
     const flat = n === 'hair'; // strands cut out of one picture
-    const at = (f) => `/maze/art/${n}${f}?v=${v}`, pic = async (f, srgb) => { const r = await get(at(f)), t = new T.Texture(await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return done(t); };
+    const at = (f) => `/maze/art/${n}${f}?v=${v}`, pic = async (f, srgb) => { const t = new T.Texture(await bitmap(await get(at(f.replace('.', '.half.'))))); later(t, at(f), async (u) => bitmap(await get(u))); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return done(t); };
     const [raw, map, normalMap, s] = await Promise.all([get(at('.bin')).then((r) => r.arrayBuffer()).then(done), pic('-c.webp', true), flat ? done() : pic('-n.webp'), flat ? done() : pic('-s.webp')]), h = new Uint32Array(raw, 0, 1)[0], list = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, h))), skin = flat ? new T.MeshStandardMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.82, metalness: 0 }) : new T.MeshStandardMaterial({ map, normalMap, normalMapType: T.ObjectSpaceNormalMap, roughnessMap: s, metalnessMap: s, aoMap: s, roughness: 1, metalness: 1 }); skin.name = n;
     for (const [name, q] of Object.entries(list)) {
       const o = 4 + h + q.at, P = new Uint16Array(raw, o, q.v * 8), N = new Int8Array(raw, o, q.v * 16), p = new Float32Array(q.v * 3), nn = new Float32Array(q.v * 3), uv = new Float32Array(q.v * 2), g = new T.BufferGeometry();
