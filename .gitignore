@@ -2,3 +2,7 @@ node_modules/
 .env
 __pycache__/
 art/ref/*.webp
+art/raw/
+art/previews/*/
+art/previews/*.png
+*.blend1

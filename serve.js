@@ -6,8 +6,8 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), zl
 const { WebSocketServer } = require('ws');
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5173, HOST = process.env.HOST || '0.0.0.0';
 const JS = 'text/javascript', FILES = { 'index.html': 'text/html', 'levels.js': JS, 'sim.js': JS, 'worlds.js': JS, 'looks.js': JS, 'net.js': JS, 'audio.js': JS };
-const MAZE = { 'maze/index.html': 'text/html', 'maze/rules.mjs': JS, 'maze/view.mjs': JS, 'maze/effects.mjs': JS, 'maze/models.mjs': JS, 'maze/surfaces.mjs': JS, 'maze/puzzles.mjs': JS, 'maze/sound.mjs': JS, 'maze/main.mjs': JS };
-for (const f of fs.readdirSync(path.join(__dirname, 'maze/art'))) if (/^[a-z0-9-]+\.(bin|webp)$/.test(f)) MAZE['maze/art/' + f] = f.endsWith('.bin') ? 'application/octet-stream' : 'image/webp'; // shapes and textures of the models
+const MAZE = { 'maze/index.html': 'text/html', 'maze/rules.mjs': JS, 'maze/view.mjs': JS, 'maze/effects.mjs': JS, 'maze/models.mjs': JS, 'maze/suit.mjs': JS, 'maze/relics.mjs': JS, 'maze/floor.mjs': JS, 'maze/wall.mjs': JS, 'maze/trick.mjs': JS, 'maze/control.mjs': JS, 'maze/extra.mjs': JS, 'maze/ability.mjs': JS, 'maze/enemy.mjs': JS, 'maze/brain.mjs': JS, 'maze/foe.mjs': JS, 'maze/threat.mjs': JS, 'maze/surfaces.mjs': JS, 'maze/puzzles.mjs': JS, 'maze/sound.mjs': JS, 'maze/main.mjs': JS };
+for (const f of fs.readdirSync(path.join(__dirname, 'maze/art'))) if (/^[a-z0-9_-]+\.(bin|webp|glb)$/.test(f)) MAZE['maze/art/' + f] = { bin: 'application/octet-stream', glb: 'model/gltf-binary', webp: 'image/webp' }[f.split('.').pop()]; // shapes and textures of the models
 
 // Everyone in a room must run the same version, or their levels and physics won't match.
 const build = (list) => crypto.createHash('sha256').update(Object.keys(list).map((f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, f))).digest('hex')).join('')).digest('hex').slice(0, 12);
