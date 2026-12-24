@@ -120,6 +120,7 @@ export const TOOLS = { // what the Oracle can bring
   smite: { name: 'Lightning strike', price: 280, wait: 28, first: 12, aim: true, about: 'Calls lightning down on the place you click.' },
 };
 export const MORTAR = { name: 'Mortar', price: 240, about: 'One more trick during the run: a shell lands wherever you click. It takes a moment to fall.' };
+export const TROUBLE = { dark: ['Blackout', 45], frenzy: ['Frenzy', 40], ambush: ['Ambush', 30], over: ['Overload traps', 35], mortar: ['Mortar', 25] }, AMBUSHES = 3, ENERGY = 40, CHARGES = 2.4; // the Architect's tricks during a run: energy each one costs, ambushes in a round, energy at the start and every second
 export const priceOf = (id) => (POWERS[id] || TOOLS[id] || TRAPS[id] || WEAPONS.find((w) => w.id === id) || (id === 'mortar' ? MORTAR : null))?.price;
 const three = (list, all, base) => [...new Set([...(Array.isArray(list) ? list : []).filter((k) => all.includes(k)), ...base])].slice(0, 3);
 export const KIT = { powers: ['beam', 'blink', 'still'], guns: ['lance', 'arc', 'maul'], tools: ['scan', 'supply', 'pulse'] };
@@ -127,7 +128,7 @@ export const cleanKit = (k) => ({ powers: three(k?.powers, Object.keys(POWERS), 
 export const earned = (role, r) => Math.round((r.time > 60 || r.won ? 40 : 10) + (role === 'architect' ? (r.won ? 0 : 110) + Math.min(70, r.hurt * 0.15) : r.locks * 25 + (role === 'runner' ? Math.min(80, r.kills * 4) : 20) + (r.won ? 110 : 0)));
 // sight: seconds to bring the weapon up to the eye; steady: how much of the spread is left once it is there
 export const SIZES = { small: 9, medium: 12, large: 15 };
-export const THEMES = ['monolith', 'temple', 'neon', 'garden', 'frost', 'inferno'];
+export const THEMES = ['monolith', 'temple', 'neon', 'garden', 'frost', 'inferno', 'foundry', 'containment', 'blacksite', 'reactor', 'archive'];
 export const OPTIONS = { // what the host can choose
   build: [60, 120, 180, 300], run: [180, 300, 480, 720], size: Object.keys(SIZES), enemies: [90, 180, 270, 360, 480], traps: [15, 25, 40, 60, 90], lives: [1, 3, 5], theme: THEMES,
 };
@@ -287,7 +288,8 @@ export const SPELLS = ['hole', 'decoy', 'smite', 'mortar', 'echo', 'field']; // 
 export const TOUGH = { turret: 60, tesla: 50, siren: 30, redline: 36, ...Object.fromEntries(Object.entries(TRAPS).filter(([, t]) => t.cat).map(([k, t]) => [k, t.hp])) }; // traps that can be shot to pieces
 export const CHARGE = 0.7, BEAM = 2.6, STILL = 5, FIELD = 8, SHELL = 120, EMP = 9, SONAR = 4; // the Stasis Field: seconds and metres; what Hardlight can take; how far an EMP reaches in metres and a Pulse Scan in cells
 export const ELECTRIC = ['laser', 'turret', 'mine', 'flame', 'tesla', 'redline', 'darts', 'gale', 'cryo', 'ghostwalk', 'siren', 'recall', 'jammer', 'tether', 'stasis', 'lockdown', 'turncoat', 'echo', 'blackout', 'gravity', 'leech', 'silence', 'rhythm', 'phantom', 'countdown'].filter((k) => TRAPS[k]); // what an EMP switches off. The rest works with weights, springs and gears
-export const HOLD = 1.1; // seconds to hold a lock
+export const HOLD = 1.1, READ = 0.6; // seconds to hold a lock; seconds to send one sign from it to the Oracle
+export const EXIT = { bars: 3, alone: 5, clear: 3.4, run: 5 }; // the final door: how many bars, seconds for each one without an Oracle, seconds until the way is clear, metres to the extraction
 
 const SOLID = { falseexit: [-1.66, 0.76, -1.22], mimic: [-1.04, 0.34, -0.77], turncoat: [-0.79, 0.09, -0.82], echo: [-0.91, 0.21, -0.70] }; // where the deception traps stand, along the wall and away from it
 const POSTS = { jammer: [[-1.1, -1.75, 0.4, -0.58]], tether: [[-0.74, -1.75, 0.04, -1.24], [-0.74, 1.24, 0.04, 1.75]], stasis: [[-1.73, -1.38, -1.33, -0.98], [-1.73, 0.98, -1.33, 1.38], [0.63, -1.38, 1.03, -0.98], [0.63, 0.98, 1.03, 1.38]], lockdown: [[1.69, -1.75, 2.31, -1.45], [1.69, 1.45, 2.31, 1.75]], siren: [[-0.85, -1.75, 0.15, -0.5]], recall: [],
@@ -297,13 +299,15 @@ export const JAW = 1.04, GRASP = 0.64, DEEP = 3.1; // the jaws: how far from the
 const sink = (e) => { if (!ENEMIES[e.k].fly) e.y = 0; }; // a flyer that is pushed stays in the air
 export class Sim {
   constructor(maze, set, seed = 1, { oracle = true, training = false, kit = null, lesson = false } = {}) {
-    Object.assign(this, { m: maze, set, oracle, training, lesson, told: 0, r: rng(seed), t: 0, left: set.run, state: 'run', events: [], bolts: [], nextId: 1, open: false, dark: 0, black: false, frenzy: 0, kills: 0, taken: 0, sealed: [false, false, false], lit: [false, false, false], auto: [0, 0, 0], tt: 0, over: 0, tick: 0, waves: [], spells: [], seals: [], casts: 0, doors: 0, foldsWere: 0, witness: null }); this.tight = new Set(maze.things.filter((t) => t.k === 'vise').map((t) => t.z * maze.n + t.x));
+    Object.assign(this, { m: maze, set, oracle, training, lesson, told: 0, r: rng(seed), t: 0, left: set.run, state: 'run', events: [], bolts: [], nextId: 1, open: false, dark: 0, black: false, frenzy: 0, kills: 0, taken: 0, sealed: [false, false, false], lit: [false, false, false], litAt: [0, 0, 0], coded: [false, false, false], read: [0, 0, 0], auto: [0, 0, 0], tt: 0, over: 0, tick: 0, waves: [], spells: [], seals: [], casts: 0, doors: 0, foldsWere: 0, witness: null }); this.tight = new Set(maze.things.filter((t) => t.k === 'vise').map((t) => t.z * maze.n + t.x));
     this.traps = maze.things.filter((t) => TRAPS[t.k]).map((t, i) => ({ ...t, i, st: 0, at: 0, hp: TOUGH[t.k] || 1, seen: 0, stun: 0, slide: 0, side: TRAPS[t.k].cat ? sideOf(maze, t) : -1, ...(HUNG.includes(t.k) ? { on: mountOf(maze, t)[0], flip: mountOf(maze, t)[1] } : {}) })); this.blocks = this.traps.filter((t) => HUNG.includes(t.k) && t.k !== 'sweep' && t.k !== 'blind' && t.side >= 0); this.folds = new Map(this.traps.filter((t) => ['blind', 'lockdown', 'reverse'].includes(t.k) && t.side >= 0).map((t) => [edge(maze, t.x, t.z, t.d).join(), t])); this.pulls = this.traps.filter((t) => t.k === 'gravity' && t.side >= 0); for (const t of this.traps) if (t.k === 'shift' && t.side >= 0) { t.ends = [{ slide: 1 }, { slide: 0 }]; t.at = 3; t.ends.forEach((e, i) => this.folds.set(edge(maze, t.x, t.z, t.d + i * 2 & 3).join(), e)); } this.vises = this.traps.filter((t) => t.k === 'vise');
     this.rifts = maze.things.filter((t) => t.k === 'rift').map((t) => ({ ...t, left: RIFT.count, at: 0, on: false }));
     this.gates = new Map(); for (const g of this.traps) if (g.k === 'gate') this.gates.set(edge(maze, g.x, g.z, g.d).join(), g);
-    const [k, i] = edge(maze, maze.exit.x, maze.exit.z, maze.exit.d); this.door = k + ',' + i;
+    const [k, i] = edge(maze, maze.exit.x, maze.exit.z, maze.exit.d); this.door = k + ',' + i; this.exit = { on: false, n: 0, wait: 0, way: 0, read: 0 };
+    { const [dx, dz] = DIRS[maze.exit.d], x = mid(maze.exit.x) + dx * CELL / 2, z = mid(maze.exit.z) + dz * CELL / 2, put = (a0, b0, a1, b1) => { const X = [x - dz * a0 + dx * b0, x - dz * a1 + dx * b1], Z = [z + dx * a0 + dz * b0, z + dx * a1 + dz * b1]; return [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)]; }; // a: to the right for someone who faces the door, b: outwards
+      this.gap = { x, z, dx, dz, at: [x - dz * 1.1 - dx * 1.1, z + dx * 1.1 - dz * 1.1] }; this.jambs = [put(-3.4, -0.46, -1.5, 9), put(1.5, -0.46, 3.4, 9), put(1.3, -0.88, 1.75, -0.46), put(-1.6, 8.9, 1.6, 9.3)]; }
     this.enemies = maze.things.filter((t) => ENEMIES[t.k]).map((t) => this.make(t.k, mid(t.x), mid(t.z), t.d, t.o, t.r));
-    this.items = this.scatter(); this.drops = []; this.hooks = grapples(maze); this.flying = [];
+    this.born = new Map(this.enemies.map((e) => [e.id, { o: e.o, d: e.d, r: e.r, hx: e.hx, hz: e.hz }])); this.items = this.scatter(); this.drops = []; this.hooks = grapples(maze); this.flying = [];
     this.p = { hp: 100, lives: set.lives, stamina: 1, w: 0, ammo: WEAPONS.map((w) => [w.mag, w.spare]), cool: 0, reload: 0, hold: 0, slow: 0, blade: 0, bloom: 0, aim: 0, focus: 0, lb: 0, hot: 0, rest: 0, act: 0, at: 0, n: 0, draw: 0, alt: 0, away: 0, parry: 0, combo: 0, marks: [], sec: WEAPONS.map(() => 0), cools: WEAPONS.map(() => 0), pull: null, in: {}, step: 0, safe: 0, tar: 0, grip: 0, firm: 0, rust: 0, pit: 0, flung: 0, fuel: 0.5, charge: 0, beam: 0, blink: 0, guard: 0, ghost: 0, mend: 0, drone: 0, ward: 0, surge: 0, drive: 0, deflect: 0, link: 0, shell: 0, keys: {}, past: [], wait: Object.fromEntries(Object.keys(POWERS).map((k) => [k, k === 'still' ? 12 : 0])) }; this.equip(kit); this.p.w = this.p.guns[0]; this.prey = this.p;
     this.back = { ...maze.start }; this.toStart();
   }
@@ -356,6 +360,7 @@ export class Sim {
       if (this.shut('v', z * (n + 1) + x, ghosts)) push(x * CELL - W, z * CELL - W, x * CELL + W, (z + 1) * CELL + W);
       if (x === n - 1 && this.shut('v', z * (n + 1) + n, ghosts)) push(n * CELL - W, z * CELL - W, n * CELL + W, (z + 1) * CELL + W);
     }
+    if (Math.abs(this.gap.x - o.x) < 11 && Math.abs(this.gap.z - o.z) < 11) for (const q of this.jambs) push(...q); // the frame of the final door, its terminal and the corridor behind it
     for (const t of this.blocks) if (Math.abs(mid(t.x) - o.x) < 2.8 && Math.abs(mid(t.z) - o.z) < 2.8) { // the solid parts of the wall traps
       const put = (a0, b0, a1, b1) => { const p = spin(t.side, t.flip ? -a0 : a0, b0), q = spin(t.side, t.flip ? -a1 : a1, b1), x = mid(t.x), z = mid(t.z); push(x + Math.min(p[0], q[0]), z + Math.min(p[1], q[1]), x + Math.max(p[0], q[0]), z + Math.max(p[1], q[1])); };
       if (t.k === 'press') put(-1.61, -1.75, 0.79, t.slide * 1.94 - 0.95); else if (t.k === 'crusher') { put(-0.33, -1.75, 0.33, -1.45); put(-0.33, 1.45, 0.33, 1.75); if (t.slide > 0.5) put(-0.2, -1.5, 0.2, 1.5); } else if (POSTS[t.k]) { for (const q of POSTS[t.k]) put(...q); if (t.k === 'stasis' && t.st === 2 && !t.grab && !(o.stun > 0)) put(-1.19, -0.84, 0.49, 0.84); } else if (SOLID[t.k]) { const [a0, a1, b1] = SOLID[t.k]; put(a0, -1.75, a1, b1); } else put(-1.74, -1.75, -1, -0.74);
@@ -461,7 +466,7 @@ export class Sim {
   guide() { // the lesson: what the Oracle says on the way, and where
     const p = this.p, x = cellOf(p.x), z = cellOf(p.z), [a, b] = this.traps.filter((t) => t.k === 'redline'), foe = this.enemies.length, say = (i) => { this.told++; this.saidAt = this.t; this.emit('call', p.x, p.z, i); }; if (this.t - (this.saidAt ?? -9) < 1.2) return;
     const steps = [[() => this.t > 1.2, 2], [() => z <= 7, 6], [() => a.hp <= 0 || z <= 5, 8], [() => z <= 5 && foe, 7], [() => !foe || z <= 3, 2], [() => z <= 3, 1], [() => x >= 4, 4], [() => b.hp <= 0 || x >= 6, 0]]; const s = steps[this.told]; if (s && s[0]()) say(s[1]);
-    if (!this.open && x >= 6) { this.open = true; this.emit('open', mid(this.m.exit.x), mid(this.m.exit.z)); }
+    if (!this.exit.on && x >= 6) { this.exit.on = true; this.exit.n = EXIT.bars; this.emit('unbolt', this.gap.x, this.gap.z); } this.escape({});
   }
   powers(i, fx, fz) {
     const p = this.p, on = this.state === 'run', mute = hushed(this), use = (k) => { if (!i[k] || !on || !p.powers.includes(k)) return false; if (!mute || !LOUD.includes(k)) return true; if (!this.told2) { this.told2 = 40; this.emit('mute', p.x, p.z); } return false; }, did = new Set(), go = (k) => use(k) && !p.wait[k] && (p.wait[k] = Math.min(this.training ? 8 : 99, POWERS[k].wait), did.add(k), true), press = (k) => i[k] && !p.keys[k]; for (const k in p.wait) p.wait[k] = Math.max(0, p.wait[k] - DT * (p.surge > 0 ? 3 : 1)); for (const k of ['guard', 'ghost', 'mend', 'drone', 'ward', 'surge', 'drive', 'deflect', 'link']) if (p[k] > 0 && !(p[k] = Math.max(0, p[k] - DT))) { if (k === 'deflect') { if (!p.turned) this.emit('missed', p.x, p.z); } else if (POWERS[k] && k !== 'mend') this.emit('faded', p.x, p.z, k); } this.told2 = Math.max(0, (this.told2 || 0) - 1); if (!p.beam && !p.charge) p.fuel = Math.min(1, p.fuel + DT * (p.surge > 0 ? 3 : 1) / (this.training ? 8 : 55));
@@ -585,7 +590,18 @@ export class Sim {
   }
   seal(i) { // the Oracle solved a lock
     if (!this.lit[i] || this.sealed[i]) return; this.sealed[i] = true; this.emit('seal', mid(this.m.nodes[i].x), mid(this.m.nodes[i].z), i);
-    if (this.sealed.every(Boolean)) { this.open = true; this.emit('open', mid(this.m.exit.x), mid(this.m.exit.z)); }
+    if (this.sealed.every(Boolean)) this.emit('power', this.gap.x, this.gap.z);
+  }
+  showSign() { const p = this.p; if ((p.hold += DT) < READ) return false; p.hold = 0; return true; } // the Runner holds a sign up to the wrist camera
+  release(n = this.exit.n) { // the Oracle finished a step at the final door: one bar goes
+    const e = this.exit; if (!e.on || n !== e.n || e.n >= EXIT.bars) return; e.n++; e.wait = 0; this.emit('bar', this.gap.x, this.gap.z, e.n); if (e.n === EXIT.bars) this.emit('unbolt', this.gap.x, this.gap.z);
+  }
+  escape(i) { // the final door. Gives back whether the Runner is holding the terminal
+    const e = this.exit, p = this.p, g = this.gap; let holding = false;
+    if (!e.on) { if (this.sealed.every(Boolean) && i.use && Math.hypot(p.x - g.at[0], p.z - g.at[1]) < 1.5) { holding = true; p.hold += DT; if (p.hold >= HOLD) { p.hold = 0; e.on = true; this.back = { x: this.m.exit.x, z: this.m.exit.z }; this.emit('dock', g.x, g.z); for (const q of this.enemies) if (this.near(q) < 12) q.hunt = Math.max(q.hunt, 12); } } }
+    else if (e.n < EXIT.bars) { if (e.n === 1 && this.oracle && e.read < 3 && i.use && Math.hypot(p.x - g.at[0], p.z - g.at[1]) < 1.5) { holding = true; if (this.showSign()) this.emit('read', g.x, g.z, ++e.read); } if (!this.oracle && (e.wait += DT) > EXIT.alone) this.release(); } // nobody up there: the bars go by themselves
+    else { e.way += DT; if (!this.open && e.way >= EXIT.clear) { this.open = true; this.emit('open', g.x, g.z); } }
+    return holding;
   }
 
   step() {
@@ -619,11 +635,13 @@ export class Sim {
     let holding = false;
     if (this.lesson) this.guide(); else if (!this.training) this.m.nodes.forEach((n, q) => {
       const d = Math.hypot(mid(n.x) - p.x, mid(n.z) - p.z);
-      if (!this.lit[q] && d < 2 && i.use) { holding = true; p.hold += DT; if (p.hold >= HOLD) { p.hold = 0; this.lit[q] = true; this.auto[q] = 0; this.back = { x: n.x, z: n.z }; const ways = [0, 1, 2, 3].find((w) => !wallAt(this.m, n.x, n.z, w)); this.back = { x: n.x + DIRS[ways][0], z: n.z + DIRS[ways][1] }; this.emit('lit', mid(n.x), mid(n.z), q); for (const e of this.enemies) if (this.near(e) < 8) e.hunt = Math.max(e.hunt, 10); } }
+      if (!this.lit[q] && d < 2 && i.use) { holding = true; p.hold += DT; if (p.hold >= HOLD) { p.hold = 0; this.lit[q] = true; this.litAt[q] = this.t; this.auto[q] = 0; this.back = { x: n.x, z: n.z }; const ways = [0, 1, 2, 3].find((w) => !wallAt(this.m, n.x, n.z, w)); this.back = { x: n.x + DIRS[ways][0], z: n.z + DIRS[ways][1] }; this.emit('lit', mid(n.x), mid(n.z), q); for (const e of this.enemies) if (this.near(e) < 8) e.hunt = Math.max(e.hunt, 10); } }
+      if (this.lit[q] && !this.sealed[q] && this.oracle && this.coded[q] && this.read[q] < 4 && d < 2 && i.use) { holding = true; if (this.showSign()) { this.read[q]++; this.emit('read', mid(n.x), mid(n.z), this.read[q]); } }
       if (this.lit[q] && !this.sealed[q] && !this.oracle && (this.auto[q] += DT) > 14) this.seal(q); // nobody up there: it opens by itself, slowly
     });
+    if (!this.lesson && !this.training && this.escape(i)) holding = true;
     if (!holding) p.hold = Math.max(0, p.hold - DT * 3);
-    if (this.open && !inside(this.m, cellOf(p.x), cellOf(p.z))) { this.finish('won', 'The Runner got out'); return; }
+    if (this.open && (p.x - this.gap.x) * this.gap.dx + (p.z - this.gap.z) * this.gap.dz > EXIT.run) { this.finish('won', 'The Runner got out'); return; }
     for (const list of [this.items, this.drops]) for (const q of list) if (!q.got) {
       const qx = list === this.items ? mid(q.x) : q.x, qz = list === this.items ? mid(q.z) : q.z; if (Math.hypot(qx - p.x, qz - p.z) > 1.1) continue;
       if (q.k === 'health') { if (p.hp >= 100) continue; p.hp = Math.min(100, p.hp + 35); } else { if (p.guns.every((w) => p.ammo[w][1] >= WEAPONS[w].spare && !p.sec[w])) continue; p.sec.fill(0); p.ammo.forEach((a, w) => { a[1] = Math.min(WEAPONS[w].spare, a[1] + Math.ceil(WEAPONS[w].spare * 0.35)); }); }
@@ -937,7 +955,7 @@ export class Sim {
     const r = (v) => Math.round(v * 100) / 100, p = this.p;
     return { t: r(this.t), l: r(this.left), p: [r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), Math.ceil(p.hp), p.lives, p.w, p.reload > 0 ? 1 : 0, r(p.hold), r(p.charge), r(p.beam), r(p.blink), r(p.guard), r(p.ghost), r(p.mend), r(p.drone), r(p.ward), r(p.surge), r(p.focus), r(p.lb), r(p.hot), p.act, r(p.at), p.n, r(p.draw), p.away + (p.alt ? 2 : 0) + (p.pull ? 4 : 0), r(p.parry), r(p.tar), r(p.grip), r(p.drive), r(p.deflect), r(p.link), Math.ceil(p.shell)], c: p.powers.map((k) => Math.floor(this.ready(k) * 20) / 20), f: this.flying.map((b) => [b.id, FLYING.indexOf(b.k), r(b.x), r(b.y), r(b.z), r(Math.atan2(b.dx, b.dz)), b.back + (b.through ? 2 : 0) + (b.held ? 4 : 0)]), m: p.marks, a: this.spells.map((q) => [q.id, SPELLS.indexOf(q.k), r(q.x), r(q.z), r(q.life), r(Math.atan2(q.vx || 0, q.vz || 0))]), e: this.enemies.map((e) => [e.id, Object.keys(ENEMIES).indexOf(e.k), r(e.x), r(e.z), r(e.yaw), Math.ceil(e.hp), r(e.wind), r(e.stun), e.hunt > 0 ? 1 : e.o === 3 && !e.mood ? -1 : 0, r(e.y), e.act, r(e.go), Math.ceil(e.sh), e.mood, e.cast, r(e.at), r(e.ax), r(e.az), r(e.dir), r(e.n), e.link || 0, r(e.hail || 0), r(e.open || 0)]), w: this.seals.map((q) => [q.id, +q.key.slice(2), q.side, r(q.x), r(q.z), Math.ceil(q.hp), r(q.life), q.owner]), y: this.witness ? [r(this.witness.x), r(this.witness.z), r(this.witness.life)] : 0,
       q: this.traps.filter((t) => t.st || t.seen || t.stun || t.yaw || t.lag || (TOUGH[t.k] && t.hp < TOUGH[t.k])).map((t) => [t.i, r(t.st), r(t.seen), r(t.stun), Math.ceil(t.hp), r(t.yaw || 0), r(t.lag || 0)]), b: this.bolts.map((b) => [b.id, r(b.x), r(b.y), r(b.z), b.mine || 0, b.arrow || 0]),
-      i: this.items.map((q) => (q.got ? 1 : 0)).join(''), d: this.drops.map((q) => [q.k === 'health' ? 1 : 0, r(q.x), r(q.z)]), s: [this.lit, this.sealed].map((a) => a.map(Number)), o: this.open ? 1 : 0, k: [r(this.dark), r(this.frenzy), this.kills, r(this.over), r(this.tt), r(this.p.rust)] };
+      i: this.items.map((q) => (q.got ? 1 : 0)).join(''), d: this.drops.map((q) => [q.k === 'health' ? 1 : 0, r(q.x), r(q.z)]), s: [this.lit, this.sealed, this.read].map((a) => a.map(Number)), o: [+this.open, +this.exit.on, this.exit.n, r(this.exit.way), this.exit.read], k: [r(this.dark), r(this.frenzy), this.kills, r(this.over), r(this.tt), r(this.p.rust)] };
   }
   load(s) { // positions glide towards these in the view
     const ok = (a, l) => Array.isArray(a) && a.length === l && a.every(Number.isFinite); if (!s || !Number.isFinite(s.t) || !ok(s.p, 34) || !Array.isArray(s.e) || s.e.length > 120 || !s.e.every((a) => ok(a, 23))) return false;
@@ -949,10 +967,18 @@ export class Sim {
     const flying = new Map(this.bolts.map((b) => [b.id, b])); this.bolts = (s.b || []).slice(0, 80).filter((a) => ok(a, 6)).map(([id, x, y, z, mine, arrow]) => Object.assign(flying.get(id) || { id, x, y, z, mine, arrow }, { nx: x, ny: y, nz: z }));
     const cast = new Map(this.spells.map((q) => [q.id, q])); this.spells = (Array.isArray(s.a) ? s.a : []).slice(0, 20).filter((a) => ok(a, 6) && SPELLS[a[1]]).map(([id, k, x, z, life, dir]) => Object.assign(cast.get(id) || { id, x, z }, { k: SPELLS[k], nx: x, nz: z, life, dir }));
     this.items.forEach((q, i) => { q.got = s.i?.[i] === '1'; }); this.drops = (s.d || []).slice(0, 60).filter((a) => ok(a, 3)).map(([k, x, z]) => ({ k: k ? 'health' : 'ammo', x, z }));
-    if (Array.isArray(s.s)) { this.lit = [0, 1, 2].map((i) => !!s.s[0]?.[i]); this.sealed = [0, 1, 2].map((i) => !!s.s[1]?.[i]); } this.open = !!s.o; const [dark, frenzy, kills, over, tt, rust] = Array.from({ length: 6 }, (_, i) => +s.k?.[i] || 0); p.rust = rust; Object.assign(this, { dark, frenzy, kills, over }); this.tt += Math.abs(tt - this.tt) > 0.25 ? tt - this.tt : (tt - this.tt) * 0.2; return true;
+    if (Array.isArray(s.s)) { this.lit = [0, 1, 2].map((i) => !!s.s[0]?.[i]); this.sealed = [0, 1, 2].map((i) => !!s.s[1]?.[i]); this.read = [0, 1, 2].map((i) => clamp(s.s[2]?.[i] | 0, 0, 4)); } if (ok(s.o, 5)) { this.exit.read = clamp(s.o[4] | 0, 0, 3); this.open = !!s.o[0]; this.exit.on = !!s.o[1]; this.exit.n = clamp(s.o[2] | 0, 0, EXIT.bars); if (Math.abs(s.o[3] - this.exit.way) > 0.2) this.exit.way = s.o[3]; } const [dark, frenzy, kills, over, tt, rust] = Array.from({ length: 6 }, (_, i) => +s.k?.[i] || 0); p.rust = rust; Object.assign(this, { dark, frenzy, kills, over }); this.tt += Math.abs(tt - this.tt) > 0.25 ? tt - this.tt : (tt - this.tt) * 0.2; return true;
+  }
+  adopt() { // the computer that ran this round is gone: go on from the last message
+    const p = this.p, n = this.m.n; if (p.nx !== undefined) { p.x = p.nx; p.z = p.nz; p.yaw = p.nyaw; delete p.nx; } Object.assign(p, { in: {}, keys: {}, y: 0, vx: 0, vz: 0, vy: 0, grip: 0, pit: 0, flung: 0, pull: null, away: 0, act: 0, draw: 0, lb: 0, focus: 0, marks: [], past: [], hold: 0, safe: Math.max(p.safe || 0, 1.5) });
+    p.powers.forEach((k, i) => { const v = this.cells?.[i] ?? 1; if (k === 'beam') p.fuel = v; else p.wait[k] = (1 - v) * POWERS[k].wait; }); p.beam = p.charge = 0;
+    this.enemies = this.enemies.filter((e) => ENEMIES[e.k] && e.hp > 0).map((e) => { const q = this.make(e.k, e.nx ?? e.x, e.nz ?? e.z), b = this.born.get(e.id); return Object.assign(q, b, { id: e.id, y: e.ny ?? e.y, yaw: e.nyaw ?? e.yaw, hp: e.hp, sh: e.sh, stun: Math.max(e.stun, 0.4), hunt: e.hunt > 0 ? 5 : 0, known: e.hunt > 0 ? 5 : 0, mood: e.hunt > 0 ? 3 : 0, lx: p.x, lz: p.z, walk: e.walk || 0 }); });
+    this.bolts = []; this.flying = []; this.spells = []; this.waves = []; this.nextId = Math.max(0, ...this.enemies.map((e) => e.id), ...this.seals.map((q) => q.id)) + 500; this.lit.forEach((v, i) => { if (v) this.litAt[i] = this.t - 30; }); this.auto = [0, 0, 0]; this.at = -1; this.state = 'run'; this.events = [];
+    const last = this.exit.on ? this.m.exit : this.m.nodes.filter((_, i) => this.lit[i]).sort((a, b) => Math.hypot(mid(a.x) - p.x, mid(a.z) - p.z) - Math.hypot(mid(b.x) - p.x, mid(b.z) - p.z))[0] || this.m.start; this.back = { x: last.x, z: last.z }; if (!p.guns.includes(p.w)) p.w = p.guns[0]; this.prey = p; this.flow = distances(this.m, clamp(cellOf(p.x), 0, n - 1), clamp(cellOf(p.z), 0, n - 1)); this.fed = false; return this;
   }
   glide(dt, k = 1 - Math.exp(-14 * dt)) { // move everything between two messages; k is how much of the way
     const p = this.p; this.t += dt; const rate = dt * (this.over > 0 ? 1.7 : 1); this.tt += rate; if (this.still > 0) for (const t of this.traps) if (this.slowed(mid(t.x), mid(t.z))) t.lag = (t.lag || 0) + rate * 0.75; if (p.nx !== undefined) { const ox = p.x, oz = p.z; p.x += (p.nx - p.x) * k; p.z += (p.nz - p.z) * k; p.yaw += turn(p.yaw, p.nyaw) * k; if (dt > 0) { p.vx = (p.x - ox) / dt; p.vz = (p.z - oz) / dt; } }
+    if (this.exit.n === EXIT.bars) this.exit.way += dt;
     for (const e of this.enemies) { const ox = e.x, oz = e.z; e.hurt = Math.max(0, e.hurt - dt); if (e.act) e.at += dt * (this.slowed(e.x, e.z) ? 0.25 : 1); if (Math.hypot(e.nx - e.x, e.nz - e.z) > 5) { e.x = e.nx; e.z = e.nz; } e.x += (e.nx - e.x) * k; e.z += (e.nz - e.z) * k; e.y += (e.ny - e.y) * k; e.yaw += turn(e.yaw, e.nyaw) * k; e.walk += Math.hypot(e.x - ox, e.z - oz); }
     for (const q of this.spells) { q.x += (q.nx - q.x) * k; q.z += (q.nz - q.z) * k; q.life -= dt; }
     if (p.act) p.at += dt; for (const b of this.flying) { b.x += (b.nx - b.x) * k; b.y += (b.ny - b.y) * k; b.z += (b.nz - b.z) * k; }
@@ -968,12 +994,12 @@ export function corridor() {
 
 // A computer Runner for the tests: walks to each lock, shoots what it sees, jumps lasers it runs into.
 export function bot(sim) {
-  const p = sim.p, m = sim.m, i = { x: 0, z: 0 }; const todo = m.nodes.findIndex((_, q) => !sim.lit[q]), goal = todo >= 0 ? m.nodes[todo] : m.exit, key = todo + ',' + sim.open;
+  const p = sim.p, m = sim.m, i = { x: 0, z: 0 }; const wish = sim.wish !== undefined && !sim.lit[sim.wish] ? sim.wish : -1, todo = wish >= 0 ? wish : m.nodes.findIndex((_, q) => !sim.lit[q]), goal = todo >= 0 ? m.nodes[todo] : m.exit, key = todo + ',' + sim.open;
   if (sim.botKey !== key) { sim.botKey = key; sim.botFlow = distances(m, goal.x, goal.z, against(sim.gates1())); }
   let foe = null, best = 14; for (const e of sim.enemies) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < best && sim.sees(p.x, p.z, e.x, e.z)) { best = d; foe = e; } }
   let look = null, walk = null; const here = sim.botFlow[cellOf(p.z) * m.n + cellOf(p.x)];
-  if (here > 0) walk = sim.next(p, sim.botFlow, oneWay(sim.gates1())); else if (todo >= 0) { i.use = true; const g = [mid(goal.x), mid(goal.z)]; if (Math.hypot(g[0] - p.x, g[1] - p.z) > 1.6) walk = g; } else if (sim.open) walk = [mid(goal.x) + DIRS[goal.d][0] * CELL * 1.2, mid(goal.z) + DIRS[goal.d][1] * CELL * 1.2];
-  if (foe) { const K = ENEMIES[foe.k]; look = Math.atan2(p.x - foe.x, p.z - foe.z); const wk = weakSeen(foe, p.x, p.z) && weakOf(foe), y = wk ? wk[1] : ((K.low || 0) + K.h) / 2 + (foe.y || 0); p.pitch = Math.atan2(y - 1.62, best); const [g0, g1] = p.guns; i.w = best < 6 ? g1 : g0; if (!p.ammo[i.w][0] && !p.ammo[i.w][1]) i.w = i.w === g0 ? g1 : g0; if (best < 2.4) i.slash = true; if (best < 9 && Math.abs(turn(p.yaw, look)) < 0.3) i.beam = true; if (sim.enemies.filter((e) => e.hunt > 0 && Math.hypot(e.x - p.x, e.z - p.z) < 7).length > 2) for (const k of ['still', 'wave', 'hole', 'ghost', 'decoy', 'guard']) i[k] = true; for (const k of ['chain', 'swarm', 'drone']) i[k] = true; if (ENEMIES[foe.k].dmg && (foe.act === 2 || foe.wind > 0 && foe.wind < 0.15) || sim.bolts.some((b) => !b.mine && Math.hypot(b.x - p.x, b.z - p.z) < b.s * 0.25)) i.deflect = true; if (p.hp < 35) i.rewind = true; }
+  if (here > 0) walk = sim.next(p, sim.botFlow, oneWay(sim.gates1())); else if (todo >= 0) { i.use = true; const g = [mid(goal.x), mid(goal.z)]; if (Math.hypot(g[0] - p.x, g[1] - p.z) > 1.6) walk = g; } else if (sim.open) walk = [sim.gap.x + sim.gap.dx * 7, sim.gap.z + sim.gap.dz * 7]; else if (!sim.exit.on) { i.use = true; if (Math.hypot(sim.gap.at[0] - p.x, sim.gap.at[1] - p.z) > 1.1) walk = sim.gap.at; }
+  if (foe) { const K = ENEMIES[foe.k]; look = Math.atan2(p.x - foe.x, p.z - foe.z); const wk = weakSeen(foe, p.x, p.z) && weakOf(foe), y = wk ? wk[1] : ((K.low || 0) + K.h) / 2 + (foe.y || 0); p.pitch = Math.atan2(y - 1.62, best); const [g0, g1] = p.guns; i.w = best < 6 ? g1 : g0; if (!p.ammo[i.w][0] && !p.ammo[i.w][1]) i.w = i.w === g0 ? g1 : g0; if (best < 2.4) i.slash = true; if (best < 9 && Math.abs(turn(p.yaw, look)) < 0.3) i.beam = true; if (sim.enemies.filter((e) => e.hunt > 0 && Math.hypot(e.x - p.x, e.z - p.z) < 7).length > 2) for (const k of ['still', 'wave', 'hole', 'ghost', 'decoy', 'guard']) i[k] = true; for (const k of ['chain', 'swarm', 'drone']) i[k] = true; if (ENEMIES[foe.k].dmg && (foe.act === 2 && best < 1.9 || best < 3.2 && foe.wind > 0 && foe.wind < 0.15) || sim.bolts.some((b) => { const x = p.x - b.x, z = p.z - b.z, d = Math.hypot(x, z) || 1, on = (x * b.vx + z * b.vz) / b.s; return !b.mine && d < b.s * 0.25 && on > 0 && Math.sqrt(Math.max(0, d * d - on * on)) < 0.5 && (Math.sin(p.yaw) * x + Math.cos(p.yaw) * z) / d > 0.3; })) i.deflect = true; if (p.hp < 35) i.rewind = true; }
   else if (walk) look = Math.atan2(p.x - walk[0], p.z - walk[1]);
   if (look !== null) p.yaw += clamp(turn(p.yaw, look), -0.09, 0.09); if (foe) i.fire = Math.abs(turn(p.yaw, look)) < 0.08 && (sim.t * 60 | 0) % 8 !== 0; const W = WEAPONS[p.w]; if (foe && W.relic) { if (p.w === THREAD) i.fire = p.draw < 1 && Math.abs(turn(p.yaw, look)) < 0.3; if (W.close) { i.fire = best < W.close + 0.5; if (best > W.close * 0.8) i.z = -1; } if (p.w !== THREAD && !p.sec[p.w]) i.aim = W.close ? best < 4 : (sim.t * 2 | 0) % 2 === 0; if (p.w === SPLITTER) i.slash = foe.wind > 0 && foe.wind < 0.12; }
   if (walk && !(foe && best < 9 && ENEMIES[foe.k].speed > 2.5)) { const a = Math.atan2(walk[0] - p.x, walk[1] - p.z), rel = a - p.yaw; i.x = Math.sin(rel); i.z = Math.cos(rel); } else if (foe && best < 4 && !W.close) { i.z = 1; }
@@ -983,5 +1009,6 @@ export function bot(sim) {
   if (walk && sim.traps.some((t) => { if (!(t.k === 'drop' && t.st === 2 || t.k === 'ghostwalk' && ghostAt(sim.tt, t).some(Boolean) || t.k === 'crusher' && (t.st === 1 || t.st === 2)) || !(t.hp > 0)) return false; const [q, w] = t.d % 2 ? [p.x - mid(t.x), walk[0] - p.x] : [p.z - mid(t.z), walk[1] - p.z]; return Math.abs(q) > 1.1 && Math.abs(q) < 2 && Math.hypot(mid(t.x) - p.x, mid(t.z) - p.z) < 2.6 && -q * w > 0; })) i.x = i.z = 0;
   const red = walk && sim.traps.find((t) => { if (t.k !== 'redline' || !(t.hp > 0) || t.stun > 0) return false; const q = t.d % 2 ? p.x - mid(t.x) : p.z - mid(t.z), side = t.d % 2 ? p.z - mid(t.z) : p.x - mid(t.x), ahead = -q * ((t.d % 2 ? walk[0] - p.x : walk[1] - p.z) || 0) > 0; return Math.abs(side) < 2 && Math.abs(q) > 0.5 && Math.abs(q) < 1.9 && ahead; }); if (red) { const [on, , at] = redAt(sim.tt, red); if (on !== 0 || at > 0.9) i.x = i.z = 0; }
   if (!foe && p.ammo[p.w][0] < WEAPONS[p.w].mag * 0.5) i.reload = true;
+  if (!foe && sim.t < (sim.waitTill || 0)) i.x = i.z = 0; // the Oracle said stop
   return i;
 }

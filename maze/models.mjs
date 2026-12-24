@@ -1,4 +1,4 @@
-// Every model in the game: weapons, enemies, traps, the Runner, the locks and the final door. The shapes come from art/, and move here.
+// Every model in the game: weapons, enemies, traps, the Runner, the locks and supplies. The shapes come from art/, and move here.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CELL, WALL, HIGH, DIRS, ENEMIES } from './rules.mjs';
@@ -66,18 +66,7 @@ function bakeParts(g, shadow = true) { g.traverse((o) => { if (o !== g && o.user
 export function blade() { const g = new T.Group(); add(g, piece('hands.knife'), mesh(rbox(0.0032, 0.0045, 0.31, 0.001), mat(0x9fe8ff, 0.2, 0, 4), 0, 0.0075, -0.24)); return bakeParts(g); }
 
 // ---------- people and enemies: standing on y 0, facing +z ----------
-// The left hand with a gauntlet over it, palm forward: the beam and the stasis field come out of it.
-export function gauntlet() {
-  const g = new T.Group(), glow = g.userData.glow = new T.MeshStandardMaterial({ color: 0xbfeeff, emissive: 0x8fe0ff, emissiveIntensity: 1.2 }), eye = mesh(octagon(0.0232), glow, 0, 0, -0.0222, 0, PI, 0); eye.userData.moves = true; add(g, piece('gauntlet.hand'), piece('gauntlet.lights', glow), eye); return bakeParts(g);
-}
-export const headOnly = () => add(new T.Group(), piece('runner.head'), piece('hair.hair'));
-const head = () => part(add(new T.Group(), piece('runner.head'), piece('hair.hair')), 0, 0.77, 0.012);
-export function runner() { // a young man with messy black hair, in a black shirt and cargo trousers
-  const g = new T.Group(), u = g.userData, top = piece('runner.torso', 0, 0, 0.92, 0), h = head(), arms = piece('runner.arms', 0, 0, 0.42, 0), gun = weapon(0, false); Object.assign(u, { top, head: h, arms, legs: [] }); put(gun, -0.05, -0.035, 0.42, 0, PI, 0); add(arms, gun); add(g, add(top, h, arms));
-  for (const s of [-1, 1]) { const l = piece('runner.thigh', 0, s * 0.105, 0.92, 0), k = piece('runner.shin', 0, 0, -0.43, 0), f = piece('runner.shoe', 0, 0, -0.4, 0); if (s < 0) l.scale.x = -1; add(g, add(l, add(k, f))); u.legs.push([l, k, f]); }
-  return bakeParts(g);
-}
-const HOT = { eye: () => mat(0xff3a2a, 0.3, 0, 5), amber: () => mat(0xffa02a, 0.2, 0, 5), blue: () => mat(0x59d8ff, 0.3, 0, 4), fire: () => mat(0xff5a1a, 0.4, 0, 4.5) };
+const HOT = { eye: () => mat(0xff3a2a, 0.3, 0, 5), amber: () => mat(0xffa02a, 0.2, 0, 1.8), blue: () => mat(0x59d8ff, 0.3, 0, 4), fire: () => mat(0xff5a1a, 0.4, 0, 4.5) };
 // A pair of limbs made of sculpted parts: [name, height] from the shoulder or hip down. The left one is the right one in a mirror.
 const limb = (n, s, x, y, list, flip = true) => { const out = []; let from = null; for (const [name, dx, dy] of list) { const o = part(new T.Group(), from ? s * dx : s * x, from ? dy : y, 0), q = piece(`${n}.${name}`); if (s < 0 && flip) q.scale.x = -1; o.add(q); from?.add(o); from = o; out.push(o); } return out; };
 export function enemy(k) { // only the Hunter: the ten enemies are in foe.mjs
@@ -153,10 +142,6 @@ export function trap(k) {
 export function lock() {
   const g = new T.Group(), u = g.userData; u.glow = new T.MeshStandardMaterial({ color: 0xffb040, emissive: 0xffb040, emissiveIntensity: 1.5 }); u.glow.name = Math.random() + ''; add(g, piece('props.lock'), piece('props.lockglow', u.glow));
   u.core = piece('props.core', u.glow, 0, 1.5, 0); u.rings = [0, 1].map((i) => { const r = piece('props.ring' + i, null, 0, 1.5, 0); r.add(part(mesh(gem(0.028), u.glow), [0.27, 0.36][i], 0, 0)); g.add(r); return r; }); g.add(u.core); return g;
-}
-export function door() {
-  const g = new T.Group(), u = g.userData; g.add(piece('props.frame')); u.slab = part(new T.Group()); u.slab.add(piece('props.door')); g.add(u.slab);
-  u.lamps = [0, 1, 2].map((i) => { const m = new T.MeshStandardMaterial({ color: 0xff5a3a, emissive: 0xff5a3a, emissiveIntensity: 1.3 }), a = i * 2.094 + PI / 2; u.slab.add(piece('props.doorlamp', m, Math.cos(a) * 0.4, 1.75 + Math.sin(a) * 0.4, 0)); return m; }); return g;
 }
 export function item(k) { const g = new T.Group(); g.add(piece('props.' + (k === 'health' ? 'health' : 'ammo'))); if (k !== 'health') g.add(piece('props.ammoglow', mat(0x5fe0ff, 0.3, 0, 2.4))); return g; }
 export const lamp = { // the lights on the walls, by theme: [geometry, metal part, glowing part]

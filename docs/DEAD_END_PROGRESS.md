@@ -1,6 +1,6 @@
 # Dead End progress
 
-Updated 24 December 2026. Plan: `DEAD_END_MASTER_PLAN.md`. Nothing from this work is committed or published yet; the live site is still 0.13.2.
+Updated 24 December 2026. Plan: `DEAD_END_MASTER_PLAN.md`. All phases (0.17.0) are committed and live.
 
 | Phase | Status | Notes |
 | --- | --- | --- |
@@ -12,10 +12,16 @@ Updated 24 December 2026. Plan: `DEAD_END_MASTER_PLAN.md`. Nothing from this wor
 | 5 The 24 primary traps | Tested | 24 of 24: floor T01 to T06, wall T07 to T12, deception T13 to T18, control T19 to T24 |
 | 6 The 12 extra traps | Tested | T25 to T36, with the Hunter that the nest releases |
 | 7 The twelve abilities | Tested | A01 to A12: rules, effects, sounds, signs, shop, sets, display, two browser tabs |
-| 8 to 12 | Pending | |
+| 8 The ten enemies | Tested | See `ENEMY_PROGRESS.md` |
+| 9 Architecture, themes, lighting, final door | Tested | Door: `art/doors/escape.py`, `maze/escape.mjs`, `maze/exit.test.mjs`. Building: `art/environment/station.py`, `maze/layout.mjs`, `maze/station.mjs`, `maze/layout.test.mjs`. Not made: heat distortion in the Foundry |
+| 10 Menus and the three displays | Tested | `maze/ui.css`, `maze/ui.mjs`, `maze/blueprint.mjs`, `maze/drafting.mjs`, `maze/art/items.webp`, `maze/blueprint.test.mjs` |
+| 11 Puzzles, sound, online play, computer roles | Tested, sound not heard by a person | `maze/locks.mjs`, `maze/puzzles.mjs`, `maze/helpers.mjs`, `maze/sound.mjs` and their tests |
+| 12 Speed, repeated rounds, final reports | Tested on one computer | `docs/FINAL_REPORT.md`, `maze/audit.mjs`, `docs/screenshots/` |
 
 ## Corrected during review
+- Phase 11: a new method in `rules.mjs` had the same name as the one that launches projectiles, so parried shots and thrown relics did nothing. `test.mjs` found it. Lines over the map had broken points when an Oracle round began.
 
+- Phase 10: the Phantom wall tool and the Veil enemy had the same name in the editor, so the Architect could not place a Veil. Lamps shone so brightly on the wall tops that they hid the Runner on the Oracle's map.
 - First-person hands were too big, the gauntlet was washed out, and the wrist screen was tilted.
 - The beam and the menu lamp were too bright.
 - The blade cut through the left arm and could hide behind the wrist screen.
@@ -53,7 +59,6 @@ Updated 24 December 2026. Plan: `DEAD_END_MASTER_PLAN.md`. Nothing from this wor
 
 - The relics stand beside the older guns as weapons 8 to 12 instead of replacing them, so what players bought stays valid.
 - Abilities: the plan's twelve use the old ids where one existed (blink, still, guard, mend, decoy), so purchases stay valid. The seven older abilities (Beam, Shockwave, Chain lightning, Cloak, Missile swarm, Wingman, Black hole) stay and keep their older effects. The shapes were built with Blender in the background from `art/abilities/ability.py`, not through Blender MCP.
-- The computer Runner's Parry missed in all five uses that were counted.
 - Afterimage stalls the picture for about 35 ms the first time it is used.
 - Crouching, sprint start and stop, and directional dashes and hits have clips but no use in the game yet.
 - The five older guns keep their old models, held by the new hands.
@@ -61,4 +66,4 @@ Updated 24 December 2026. Plan: `DEAD_END_MASTER_PLAN.md`. Nothing from this wor
 
 ## Next concrete task
 
-Phase 8: the ten enemies are done (`ENEMY_PROGRESS.md`). Next is the final escape door. See the plan.
+All phases are done. What is left is listed under "Remaining work" in `FINAL_REPORT.md`.

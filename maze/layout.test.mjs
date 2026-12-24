@@ -1,0 +1,17 @@
+// node maze/layout.test.mjs   the building around the maze: the same for everyone, and never in the way of traps, locks, lamps, hooks or the exit
+import { SIZES, DEFAULTS, CELL, TRAPS, generate, populate, wallAt, grapples, edge, cleanSet, corridor, cleanMaze, inside } from './rules.mjs';
+import { layout, sector, lamped } from './layout.mjs';
+let n = 0; const must = (ok, what) => { n++; if (!ok) throw Error(what); }, look = { dense: 0.5, over: 0.4, posts: 0.6, kit: { Panel: 2, Rack: 1, Vent: 1 } }, seen = {}; let most = 0;
+for (const size of ['small', 'medium', 'large']) for (let s = 0; s < 40; s++) {
+  const set = cleanSet({ ...DEFAULTS, size, traps: 40 }), m = populate(generate(SIZES[size], s), set, s), list = layout(m, look), key = JSON.stringify(m), busy = new Set([...m.things.filter((t) => TRAPS[t.k] || t.k === 'rift'), ...m.nodes, m.exit].map((q) => q.x + ',' + q.z)), hooks = new Set(grapples(m).map((q) => [q.cx, q.cz, q.d].join())), walls = new Set();
+  must(JSON.stringify(layout(JSON.parse(key), look)) === JSON.stringify(list) && JSON.stringify(m) === key, 'the same maze gives the same building, and the maze stays as it is'); most = Math.max(most, list.length);
+  let bad = ''; for (const q of list) {
+    seen[q.k] = (seen[q.k] || 0) + 1; if (![q.x, q.z, q.r].every(Number.isFinite)) bad = q.k + ' has no place';
+    if (q.c) { const [x, z, d] = q.c, [k, i] = edge(m, x, z, d), w = k === 'h' ? m.n : m.n + 1, id = q.c.join(); if (wallAt(m, x, z, d) !== 1) bad = q.k + ' without a wall'; if (busy.has(x + ',' + z)) bad = q.k + ' where a trap, a lock or the exit is'; if (hooks.has(id) && q.k !== 'Bay') bad = q.k + ' behind a hook'; if (q.k !== 'Bay' && lamped(k, i % w, i / w | 0)) bad = q.k + ' behind a lamp'; if (walls.has(id)) bad = 'two pieces on one wall'; walls.add(id); }
+    else if (q.k !== 'Column') { const x = q.x / CELL | 0, z = q.z / CELL | 0; if (busy.has(x + ',' + z)) bad = q.k + ' where a trap, a lock or the exit is'; if (q.k === 'Gantry' && !(wallAt(m, x, z, 0) && wallAt(m, x, z, 2) || wallAt(m, x, z, 1) && wallAt(m, x, z, 3))) bad = 'a beam without walls'; }
+    if (q.k === 'Barrier') { const [x, z] = q.c; if ([0, 1, 2, 3].filter((d) => wallAt(m, x, z, d)).length !== 3) bad = 'a barrier outside a dead end'; }
+    if (q.k === 'Sign') { const [x, z, d] = q.c; for (const [w, t] of [[d + 3 & 3, q.left], [d + 1 & 3, q.right]]) if (t) { const X = x + [0, 1, 0, -1][w], Z = z + [-1, 0, 1, 0][w]; if (!inside(m, X, Z) || wallAt(m, x, z, w) || sector(X, Z) !== t) bad = 'a sign that lies'; } if (list.some((o) => o.k === 'Sign' && o.c.join() === [x, z, d + 2 & 3].join())) bad = 'the same sign on both sides'; if (q.here !== sector(x, z)) bad = 'a sign with the wrong sector'; }
+  } must(!bad, `${size} ${s}: ${bad}`); const B = Math.ceil(m.n / 3), f = list.filter((q) => q.k === 'Floor').map((q) => q.text); must(new Set(f).size === f.length && f.length >= B * B - 1, `${size} ${s}: ${f.length} sector names on the floor`);
+}
+for (const k of ['Dock', 'Bay', 'Barrier', 'Sign', 'Electric', 'Broken', 'Gantry', 'Grate', 'Column', 'Mark', 'Panel', 'Rack', 'Vent']) must(seen[k] > 20, `${k} appears ${seen[k] || 0} times`);
+must(Array.isArray(layout(corridor(), look)), 'the test corridor has a building too'); { const m = generate(12, 3), t = performance.now(); for (let i = 0; i < 50; i++) layout(m, look); const ms = (performance.now() - t) / 50; must(ms < 8, `placing takes ${ms.toFixed(1)} ms`); console.log(`${n} checks of the building passed, at most ${most} pieces, ${ms.toFixed(2)} ms to place them`); }

@@ -153,3 +153,65 @@ Not tested: a person playing with mouse and keyboard, how the sounds sound, othe
 | Loading | 7 to 12 s with one tab, 34 s once with other work on the computer |
 
 Not tested: a person playing against them with mouse and keyboard, how the sounds sound, flyers passing a laser or a closing door, the four example encounters played out (only their cost), other themes for most enemies, separate computers. Single longer gaps between frames were seen without any work by the page; the cause was not found.
+
+## Final escape door, 24 December 2026
+
+| Check | Result |
+| --- | --- |
+| `node maze/exit.test.mjs` | 184 checks pass, for all four sides of the maze, with and without an Oracle: no connection without power or from afar, no bar twice, closed until the way is clear, walls of the corridor, same state for the watchers, the win |
+| `node maze/test.mjs 0`, `4 1`, `4 5`, `4 9` | Pass, 12 of 12 computer runs escape in 81 to 96 s on average. The corridor test walks further because the win comes later |
+| `node maze/enemies.test.mjs`, `node test.js` | 467 checks pass; Don't Drop It finishes with exit code 0 |
+| Alone as the Runner | Whole sequence with the real Use key, to the win. Concrete and Inferno |
+| Alone as the Oracle | Panel opens, a wrong square repeats the round, number keys work and do not send commands meanwhile |
+| Two browser tabs in one room | Runner connects, Oracle releases the bars, both see the door open and the result. No errors |
+| Test corridor | The door opens by itself at the end |
+| Speed beside the open door | Usual frame 16.7 ms, 95 of 100 under 16.8 ms, without enemies |
+
+Corrected: the beam of light hid the door, the open sign glowed too much, bars and magnets stuck out of the frame when open.
+
+Not tested: how the sounds sound, a person playing it under attack, the door in the other four themes, separate computers.
+
+## Building kit and themes, 24 December 2026
+
+| Check | Result |
+| --- | --- |
+| `node maze/layout.test.mjs` | 375 checks pass in 120 mazes: same building for everyone, nothing on walls with a trap, lock, lamp, hook or exit, signs point the right way |
+| `exit.test`, `enemies.test`, `test.mjs 0`, `4 1`, `4 5`, `4 9`, `node test.js` | Pass, 12 of 12 computer runs escape |
+| Drawing one picture, 1024 x 768, GTX 1070 Ti, medium maze, no enemies | Building adds 0.8 to 1.5 ms. Usual frame 16.6 ms, 95 of 100 under 18.4 ms |
+| Start of a round | Longest pause 153 ms. One pause of 2.3 s was seen while a script drew hundreds of pictures in a row, not in a normal start |
+| Placing everything again while the Architect builds | 1.1 ms, once 29 ms |
+| Looked at | All eleven themes as the Runner, Containment as the Oracle, Reactor as the Architect, the test corridor |
+
+Corrected: white signs were washed out by the Runner's lamp, Blacksite was too dark and too red, Containment was too pale from above, the same sign hung on both sides of a passage, and textures, line shapes and bone tables were left behind with every new round (building fifteen mazes in a row).
+
+Not tested: weaker graphics, two browser tabs, a person playing in the new themes, how their music sounds.
+
+## Menus and displays, 24 December 2026
+
+- `node maze/blueprint.test.mjs`: 3600 of 3600. It compares the trigger areas shown to the Architect with what the rules really do. All other tests were run again and pass, and so does `node test.js` for the other game.
+- Looked at in the browser at 1366 x 768: main menu, lobby, shop, buying question, settings, help, result, test corridor, and a round as each role. Lobby and the three roles also at 1024 x 768, and the three roles at 1920 x 1080.
+- Architect: search, categories, place, preview, select, turn, orders, delete, undo, redo, cancel, line drawing, shortest way, whole maze.
+- Oracle: mark, route line, clear marks, follow, jammed signal. Runner: damage, rust, down, brackets around an enemy.
+- Two browser tabs on one computer, Oracle and Runner: lobby, signal meter, marks and clearing them arrive.
+- 200 frames as the Runner at 555 x 585, high quality: half took under 16.8 ms, 95 of 100 under 18.5 ms.
+
+Not tested: weaker graphics, separate computers, a full round played by a person, buying something for real.
+
+## Puzzles, sound, online play and computer roles, 24 December 2026
+
+| Check | Result |
+| --- | --- |
+| `puzzles.test.mjs` | 8 kinds, 3000 of each, and 3000 final doors: every one can be opened |
+| `helpers.test.mjs 1 4`, `60 4` | Pass. 8 of 8 computer runs escape with a computer Oracle and Architect, 8 of 8 without |
+| `test.mjs 0`, `4 1`, `4 5`, `4 9` | Pass after a correction, 12 of 12 escape |
+| `sound.test.mjs`, `blueprint`, `layout`, `exit`, `enemies`, `node test.js` | Pass |
+| All sounds rendered and measured | 240 played. None clips. One needs an argument the probe did not give |
+| Two browser tabs, one computer | Signs, refused cheating, reconnecting, a role taken over by the computer, joining late, a new round, back to the room |
+| All puzzles beside the Oracle's controls | Nothing overlaps at 1280 x 720, 1366 x 768, 1600 x 900, 1920 x 1080 and 2560 x 1440. Settings and help fit at 1280 x 720, the only size measured |
+| 900 frames as the Runner, 1366 x 768 | Half under 16.7 ms, 95 of 100 under 18.4 ms, longest 293 ms |
+
+Not tested: how anything sounds to a person, separate computers, three people at once, weaker graphics.
+
+## Speed, repeated rounds and pictures, 24 December 2026
+
+See `FINAL_REPORT.md`. All tests were run again and pass: `puzzles`, `helpers` (two parts), `sound`, `blueprint`, `layout`, `exit`, `enemies`, `audit`, `test.mjs 0`, `4 1`, `4 5`, `4 9` and `node test.js`.

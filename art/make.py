@@ -1,11 +1,11 @@
 # Builds the production models and writes everything the game and the editor need.
-# headless:  blender -b --python-exit-code 1 --python art/make.py -- runner|arms|traps|floors|walls|tricks|controls|extras|abilities|switchback|breach|thread|splitter|anchor [renders]
+# headless:  blender -b --python-exit-code 1 --python art/make.py -- runner|arms|traps|floors|walls|tricks|controls|extras|abilities|escape|station|switchback|breach|thread|splitter|anchor [renders]
 # or in an open Blender:  exec(open('.../art/make.py').read(), {'__name__': 'make', '__file__': '.../art/make.py'}) then runner() / arms() / traps()
 import sys, os, json, time
 ART = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(ART); OUT = os.path.join(ROOT, 'maze', 'art'); RAW = os.path.join(ART, 'raw')
-for d in ('traps', 'weapons', 'runner', 'abilities', ''): p = os.path.join(ART, d); p in sys.path or sys.path.insert(0, p)
-import importlib, kit, model, anim, lance, redline, floor, wall, trick, control, extra, relics, ability
-def fresh(): [importlib.reload(m) for m in (kit, model, anim, lance, redline, floor, wall, trick, control, extra, relics, ability)]
+for d in ('traps', 'weapons', 'runner', 'abilities', 'doors', 'environment', ''): p = os.path.join(ART, d); p in sys.path or sys.path.insert(0, p)
+import importlib, kit, model, anim, lance, redline, floor, wall, trick, control, extra, relics, ability, escape, station
+def fresh(): [importlib.reload(m) for m in (kit, model, anim, lance, redline, floor, wall, trick, control, extra, relics, ability, escape, station)]
 ALL8 = ('front', 'back', 'left', 'right', 'top', 'bottom', 'front34', 'rear34')
 def info(name, d):
     f = os.path.join(RAW, name + '.json'); os.makedirs(RAW, exist_ok=True); json.dump(d, open(f, 'w'), indent=1); return d
@@ -115,5 +115,32 @@ def relic(name, renders=False, rays=22): # one of the weapons W02 to W06
     if renders: c, s = relics.FRAME[name]; views(k, 'weapon_' + name, c, s, (480, 820) if name in ('thread', 'splitter') else (640, 560), show=[o for n, p in k.set.items() if n != 'Mount' for o in p])
     if renders and 'Mount' in k.set: views(k, 'env_mount', (0, -0.1, 0), 0.8, (500, 500), show=k.set['Mount'], only=('front', 'left', 'top', 'front34'))
     s = kit.export(k, objs, os.path.join(RAW, f'weapon_{name}.glb')); kit.save(k, os.path.join(ART, 'weapons', f'weapon_{name}.blend')); return info('weapon_' + name, dict(triangles=t, faults=bad, bytes=s))
+def escapes(renders=False, rays=22, files=True, only=None): # the final escape door
+    k = escape.build(); bad = k.check(); k.shade(rays=rays, reach=0.5); k.sc.collection.all_objects; m = k.merge('Escape', rig=k.rig, kinds=('Surface', 'Cyan'), kind=lambda q: 'Cyan' if q in escape.LIT else 'Surface') if files else []
+    kit.bind(k, k.rig); kit.studio(k); t = k.tris()
+    if renders:
+        d = os.path.join(ART, 'previews', 'escape_door'); os.makedirs(d, exist_ok=True); near = [o for o in k.parts if not o.name.startswith('way')]
+        if not only: views(k, 'escape_door', (0, 0.2, 2.4), 7.6, (900, 700), show=near)
+        steps = dict(locked=dict(), released=dict(bars=(1, 0.5, 0)), panels=dict(bars=(1, 1, 1), grip=1, panels=0.55, shut=0), open=dict(bars=(1, 1, 1), grip=1, panels=1, shut=1)); ps = []
+        for n, p in steps.items():
+            if only and n not in only: continue
+            escape.pose(k, **p); f = os.path.join(d, f'step_{n}.png'); kit.shot(k, f, (0, 0), target=(0, 0, 1.95), dist=4.6, lens=26, res=(900, 760)); ps.append(f)
+        kit.grid(ps, os.path.join(d, 'steps.png'), 2); escape.pose(k)
+    if not files: return dict(triangles=t, faults=bad)
+    s = kit.export(k, [k.rig, *m], os.path.join(RAW, 'escape_door.glb')); kit.save(k, os.path.join(ART, 'doors', 'escape_door.blend')); return info('escape_door', dict(triangles=t, faults=bad, parts=len(k.parts), bones=len(escape.BONES), bytes=s))
+def stations(renders=False, rays=22, files=True, only=None): # the building kit of the maze
+    k = station.build(); bad = k.check(); objs = []; t = {}
+    for n, p in k.set.items():
+        k.shade(p, rays=rays, reach=0.35); t[n] = k.tris(p)
+        if files: objs += k.merge(n, p)
+    kit.studio(k); d = os.path.join(ART, 'previews', 'station'); os.makedirs(d, exist_ok=True); ps = []
+    for n, p in k.set.items() if renders else ():
+        if only and n not in only: continue
+        for o in k.parts: o.hide_render = o not in p
+        flat = n in ('Grate', 'Dock'); f = os.path.join(d, n + '.png'); kit.shot(k, f, (28, 60) if flat else (24, -12) if n == 'Gantry' else (24, 8), target=(0, 0, 0 if flat else 3.6 if n == 'Gantry' else 1.6), size=3.2 if flat else 5.0 if n == 'Gantry' else 3.9, res=(520, 480)); ps.append(f)
+    if ps: kit.grid(ps, os.path.join(d, 'all.png'), 5 if len(ps) > 6 else 3)
+    for o in k.parts: o.hide_render = False
+    if not files: return dict(triangles=t, faults=bad)
+    s = kit.export(k, objs, os.path.join(RAW, 'station.glb')); kit.save(k, os.path.join(ART, 'environment', 'station.blend')); return info('station', dict(triangles=t, faults=bad, parts=len(k.parts), bytes=s))
 if '--' in sys.argv and __name__ == '__main__':
-    a = sys.argv[sys.argv.index('--') + 1:]; t = time.time(); r = (relic(a[0], 'renders' in a) if a[0] in relics.MAKE else dict(runner=runner, arms=arms, traps=traps, floors=floors, walls=walls, tricks=tricks, controls=controls, extras=extras, abilities=abilities)[a[0]]('renders' in a)); r.pop('clips', None); print('made', a[0], round(time.time() - t), 's', json.dumps(r))
+    a = sys.argv[sys.argv.index('--') + 1:]; t = time.time(); r = (relic(a[0], 'renders' in a) if a[0] in relics.MAKE else dict(runner=runner, arms=arms, traps=traps, floors=floors, walls=walls, tricks=tricks, controls=controls, extras=extras, abilities=abilities, escape=escapes, station=stations)[a[0]]('renders' in a)); r.pop('clips', None); print('made', a[0], round(time.time() - t), 's', json.dumps(r))

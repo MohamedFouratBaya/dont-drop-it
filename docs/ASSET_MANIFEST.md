@@ -64,7 +64,11 @@ Older models (`*.bin` with `.webp` textures: five guns, other traps, props) are 
 
 | Still to make | Phase | Status |
 | --- | --- | --- |
-| Final escape door, environment sets | 8, 9 | Pending |
+| Replacements for the older `*.bin` models still in use | later | Pending |
+
+## Final escape door
+
+`art/doors/escape.py` → `maze/art/escape_door.glb` (22,708 triangles, 594 parts, 22 bones, two drawn meshes, 2.87 MB, about 0.57 MB compressed). Frame with the EXIT sign and one light per maze lock, terminal, three locking bars with keys, four magnets, six door panels, two safety shutters, 8 m corridor with two extraction terminals. Looked at from eight sides and in four steps of opening. It replaces `props.frame`, `props.door` and `props.doorlamp`, which are still in the old file but no longer drawn.
 
 ## Enemies
 
@@ -84,3 +88,24 @@ Scripts and Blender files in `art/enemies/`, game files `maze/art/enemy_<name>.g
 | Wasp | 3,416 | 768 | 3 | 25 | 13 | 667KB |
 
 The old enemy models are no longer loaded. Their files are still in `maze/art/`.
+
+## Building kit
+
+`art/environment/station.py` -> `maze/art/station.glb` (20 pieces, 18,004 triangles together, 1.88 MB, about 0.44 MB compressed). No piece on a wall is thicker than 0.14 m, so walls collide as before.
+
+| Piece | Triangles | Where it goes |
+| --- | --- | --- |
+| Panel, PanelB, Strip, Vent, Lockers, Hatch, Window, Monitor, Rack, Core, Furnace | 236 to 2,080 | Free walls. Which ones depends on the theme |
+| Electric, Broken | 1,312 and 964 | Also beside traps: a hint for a Runner who looks |
+| Barrier | 440 | The end wall of a dead end |
+| Sign | 268 | Where two sectors meet, with the name of this one and an arrow to the next |
+| Dock, Bay | 364 and 696 | Where the Runner starts |
+| Column | 688 | Around some of the posts |
+| Gantry | 976 | Over straight passages, with a lamp. Hidden when seen from above |
+| Grate | 716 | In the floor |
+
+Checked for faults in Blender and looked at in one view each, not from all eight sides.
+
+## Interface pictures
+
+`maze/art/items.webp`: 58 pictures of 192 x 192 pixels, 284 KB, taken from the finished models with `art/items.mjs` and `art/items.browser.js`. The order is every trap, the Rift, then every weapon. All 58 were looked at.

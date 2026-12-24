@@ -132,3 +132,15 @@ Clips on the Runner: Dash_Forward, Jump_Start, Dash_Backward (Rewind), Sprint_St
 | Wasp | Action, Alert, BankL, BankR, Chase, Death, Disabled, Hit, Idle, Investigate, Patrol, Shutdown, Stagger |
 
 Steps follow the distance walked. An attack clip follows the attack's own clock, so every player sees the same moment. Tracks, cartridges and banking run beside the main clip.
+
+## Final escape door
+
+No clips: the parts follow the door's own clock in the rules (`sim.exit`), so every player sees the same moment. `pose()` in `art/doors/escape.py` holds the same distances for the pictures.
+
+| Time | What moves |
+| --- | --- |
+| Each released bar, 1.15 s | The key turns a quarter, both halves run into the frame, its lights turn green. The highest goes first |
+| 0.95 to 1.35 s after the last bar | The four magnets pull back |
+| 1.3 to 2.9 s | The panels separate, the highest pair first |
+| 2.35 to 3.4 s | The upper shutter rises, the lower one sinks, the corridor lights up |
+| 3.4 s | The way is clear, also for the collision |

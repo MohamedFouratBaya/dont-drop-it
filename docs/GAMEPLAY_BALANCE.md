@@ -128,3 +128,23 @@ The Architect has 180 credits. One Turnkey or Veil per quarter of the maze. This
 | E10 Veil | 55 | 85 | 1.8 | none | 3 | 1.00 / 4.00 / 5.50 | 12 | the violet relay in the middle |
 
 At most two harmful wind-ups at once, and at least 0.6 s between two blows.
+
+## Final escape door
+
+| Step | Value |
+| --- | --- |
+| Power | When all three locks are open |
+| Connect | Hold Use for 1.1 s within 1.5 m of the terminal. Enemies within 12 m come, and the Runner starts again from here after a fall |
+| Bars with an Oracle | Three steps: repeat the order, enter the signs the Runner sends from the terminal, match the signal |
+| Bars without an Oracle | One every 5 s |
+| Opening | 3.4 s after the last bar |
+| Out | 5 m into the corridor |
+
+## Locks and computer roles
+
+| Rule | Value |
+| --- | --- |
+| Lock puzzles | 8 kinds, 3 different ones in a round |
+| Sending a sign | Hold Use for 0.6 s each |
+| Computer Architect | First act after 38 s or more, then every 34 to 56 s |
+| Same sound | At most four times in 0.35 s |

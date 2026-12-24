@@ -14,8 +14,10 @@ A 3D maze game for one to three people, on the same site at `/maze/`. The Archit
 The Runner carries three weapons out of six and three abilities out of twelve. The Architect can draw the route an enemy walks. Rounds pay coins, which buy weapons, abilities, traps and Oracle tools in the shop. Coins and purchases are kept in the browser.
 
 - `node maze/test.mjs 12`: a computer Runner plays twelve random mazes
+- `node maze/puzzles.test.mjs`, `node maze/helpers.test.mjs 1 4`, `node maze/sound.test.mjs`: the locks, the computer roles, which sounds may be heard
+- `node maze/audit.mjs`: checks every model and style against the art rules
 
-`maze/rules.mjs` holds the maze, traps, enemies, weapons and the fight, `view.mjs` draws it with three.js, `effects.mjs` the beam, stasis, shockwaves and route arrows, `models.mjs` loads the models and moves them, `surfaces.mjs` the walls and floors, `puzzles.mjs` the locks, `sound.mjs` the music and effects, and `main.mjs` the rooms, menus and controls.
+`maze/rules.mjs` holds the maze, traps, enemies, weapons and the fight, `view.mjs` draws it with three.js, `effects.mjs` the beam, stasis, shockwaves and route arrows, `models.mjs` loads the models and moves them, `surfaces.mjs` the walls and floors, `locks.mjs` the rules of the lock puzzles, `puzzles.mjs` draws them, `helpers.mjs` the computer Oracle and Architect, `escape.mjs` the final door, `layout.mjs` where the pieces of the building go, `station.mjs` draws them, `sound.mjs` the music and effects, `ui.css` and `ui.mjs` the look and the shared controls, `blueprint.mjs` what the Architect and the Oracle are told about a maze, `drafting.mjs` the lines drawn over it, and `main.mjs` the rooms, menus and controls.
 
 The models are sculpted by scripts in `art/`, which need [Blender](https://www.blender.org/download/) 5.2. `sh art/run.sh brute` makes one of them again (`DRAFT=4 sh art/run.sh brute` for a quick look), and `art/groups.py` lists them all. The results go to `maze/art`, so playing or hosting the game does not need Blender.
 
