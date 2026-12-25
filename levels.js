@@ -29,6 +29,15 @@
   const meteor = (x, period = 3, ph = 0) => ({ t: 'mover', type: 'fall', x, period, ph }), spin = (x, h = 330, len = 150, speed = 1.5) => ({ t: 'mover', type: 'spin', x, h, len, speed });
   const roll = (x, len, period = 3.4, ph = 0) => ({ t: 'mover', type: 'roll', x, len, period, ph }), mine = (x, h = 210, speed = 1.2) => ({ t: 'mover', type: 'mine', x, h, speed }), ghost = (x, h = 230, reach = 240, speed = 0.8) => ({ t: 'mover', type: 'ghost', x, h, reach, speed });
   const GOO = { t: 'goo' };
+  // The bonus worlds put their own flags, coins and machines where they want them.
+  //   mark(x) stand still here and the curtain opens; scales(x) someone on both plates; press(x) hold the cargo level under it
+  //   curtain(x), gate(x) shut until the machine before them on the same building is done; bank(x, w, phase) a cardboard crowd that stands up
+  //   seesaw(width, y, degrees, deck) tips towards the weight; tracks(width, y) two floors that slide apart; pit(width, depth) a gap with a safe floor in it
+  const mark = (x) => ({ t: 'machine', type: 'mark', x }), scales = (x) => ({ t: 'machine', type: 'scales', x }), press = (x) => ({ t: 'machine', type: 'press', x }), bank = (x, w, ph) => ({ t: 'machine', type: 'bank', x, w, ph });
+  const curtain = (x) => ({ t: 'door', kind: 'curtain', x, w: 44 }), gate = (x) => ({ t: 'door', kind: 'gate', x, w: 34 });
+  const seesaw = (w, y, max = 9, deck = 0) => ({ t: 'seesaw', w, y, max, deck }), tracks = (w, y) => ({ t: 'tracks', w, y }), pit = (w, deep) => ({ t: 'pit', w, deep });
+  const flag = (x) => ({ t: 'flag', x }), coin4 = (x) => ({ t: 'coins', x }), gem = (x, h = 215) => ({ t: 'gem', x, h });
+  const PLANK = 20, BAY = 470; // width of one strip of a seesaw; a bay is long enough for the longest cargo and a slow crew
 
   // Each dimension has its own physics. reach: how far computer players dare to jump. deep: how far below the lowest floor you're lost.
   const WORLDS = {
@@ -38,6 +47,8 @@
     sea: { name: 'Deep sea', grav: 0.55, drag: 0.7, run: 0.9, reach: 240, deep: 600, about: 'Bubbles, currents and mines' },
     candy: { name: 'Candy land', grav: 0.85, reach: 180, deep: 420, about: 'Jelly, caramel and rolling gumballs' },
     dream: { name: 'Nightmare', grav: 0.9, reach: 170, deep: 600, thick: 130, about: 'Ghosts, darkness and vanishing floors' },
+    stage: { name: 'Backstage Panic', grav: 1, reach: 160, deep: 550, bonus: true, about: 'Curtains, seesaws and a restless audience' },
+    depot: { name: 'Parcel Panic', grav: 1, reach: 160, deep: 550, bonus: true, about: 'Scales, label presses and floors that split' },
   };
 
   const LIST = [
@@ -86,9 +97,20 @@
     { world: 'dream', name: 'Lights out', dark: true, map: [R(1500, 600, crate(1000, 140, 45)), gap(100), R(700, 590), gap(70), tile(300, 580), gap(70), R(900, 570, sign(320, 320, 220), tape(750)), gap(110), R(420, 550), gap(110), R(900, 540, crate(380, 120, 45), crate(500, 140, 90)), lift(340, 540, 0.65), R(1400, 540, ghost(500))] },
     { world: 'dream', name: 'The clocktower', map: [R(1700, 640, spin(1150, 340, 150, 1.4)), gap(12), hoist(330, 640, 430, 0.65), gap(12), R(1000, 430, spin(500, 340, 160, -1.6)), gap(80), blink(340, 420), gap(80), R(700, 420, tape(350)), wheel(320, 210, 3, 0.5), R(900, 420, ghost(450)), gap(80), blink(340, 410, 1.5), gap(80), R(1300, 400, spin(450, 340, 150, 1.8))] },
     { world: 'dream', name: "Don't look back", dark: true, chase: 100, map: [R(1500, 600, crate(1000, 140, 45)), gap(100), R(900, 590, ghost(450)), gap(80), plat(320, 580), gap(80), plat(320, 560), gap(80), R(1300, 560, crate(500, 140, 45), tape(720)), warp(1200), R(1300, 760, ghost(800)), gap(70), tile(320, 750), gap(70), R(900, 740, spin(450)), gap(100), R(1500, 730, crate(420, 140, 45))] },
+
+    // Bonus levels. New ones go at the end: a level's place in this list is its number in saved links and online rooms.
+    { world: 'stage', name: 'Curtain Call', map: [R(2500, 600, coin4(720), mark(1200), curtain(1470), tape(1640), flag(1960)), gap(90), R(2300, 590, gem(-45), coin4(250), mark(850), curtain(1120))] },
+    { world: 'stage', name: 'Seesaw Stage', map: [R(1300, 600, coin4(760)), seesaw(BAY * 2, 600, 3.4, 130), R(1150, 600, tape(160), flag(420)), gap(90), seesaw(BAY * 2, 595), R(1500, 640, gem(-985))] },
+    { world: 'stage', name: 'Standing Ovation', map: [R(6000, 600, coin4(740), bank(1300, BAY, 0), tape(2000), flag(2300), bank(2800, BAY, 1.7), gem(3035, 235), bank(3900, BAY, 3.4))] },
+    { world: 'depot', name: 'Weigh In', map: [R(2500, 600, coin4(720), scales(1200), gate(1480), tape(1640), flag(1960)), gap(90), R(2300, 590, gem(-45), coin4(250), scales(850), gate(1130))] },
+    { world: 'depot', name: 'Label Press', map: [R(2400, 600, coin4(720), press(1250), tape(1560), flag(1860)), gap(95), R(2300, 580, gem(-47), press(880), gate(1180))] },
+    { world: 'depot', name: 'Split Sorter', map: [R(1300, 600, coin4(760)), tracks(BAY * 2, 600), R(2500, 600, tape(140), flag(400), press(1000), gate(1290), gem(1650, 235)), tracks(BAY * 2, 600), R(1500, 600)] },
   ];
+  const MAIN = 40; // the levels that count for the 120 stars and 120 goals
+  // The first job: thirty seconds of practice. Nothing breaks, nothing is saved. It isn't in the list, so it has its own number.
+  const TRAINING = -1, FIRST = { name: 'First job', world: 'city', look: 'day', safe: true, par: 30, map: [R(1250, 600), pit(64, 28), R(700, 600, flag(170)), pit(130, 165), R(1500, 600, flag(130))] };
   // Seconds to beat for the time goal: a little slower than a good computer crew.
-  const PAR = [11, 14, 14, 27, 16, 23, 17, 18, 26, 19, 46, 27, 24, 28, 40, 19, 25, 27, 46, 29, 24, 28, 28, 29, 41, 26, 50, 27, 30, 39, 25, 27, 32, 36, 39, 24, 23, 30, 36, 28];
+  const PAR = [11, 14, 14, 27, 16, 23, 17, 18, 26, 19, 46, 27, 24, 28, 40, 19, 25, 27, 46, 29, 24, 28, 28, 29, 41, 26, 50, 27, 30, 39, 25, 27, 32, 36, 39, 24, 23, 30, 36, 28, 17, 20, 20, 17, 17, 25];
   LIST.forEach((l, i) => { l.world ??= 'city'; l.look ??= l.world; l.par = PAR[i]; });
 
   // ---------- endless mode: courses put together from a number, so every computer builds the same one ----------
@@ -101,7 +123,7 @@
     const stage = (id - GEN) % 100 || 1, seed = (id - GEN) / 100 | 0;
     const dice = (s) => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     const r = dice(seed * 131 + stage * 7919), int = (a, b) => a + Math.floor(r() * (b - a + 1)), any = (a) => a[Math.floor(r() * a.length)];
-    const mix = dice(seed), rest = Object.keys(WORLDS).slice(1); for (let i = rest.length - 1; i > 0; i--) { const k = Math.floor(mix() * (i + 1)); [rest[i], rest[k]] = [rest[k], rest[i]]; }
+    const mix = dice(seed), rest = Object.keys(WORLDS).filter((k) => !WORLDS[k].bonus).slice(1); for (let i = rest.length - 1; i > 0; i--) { const k = Math.floor(mix() * (i + 1)); [rest[i], rest[k]] = [rest[k], rest[i]]; }
     const world = ['city', ...rest][(stage - 1) % 6], G = { city: [80, 105], hell: [70, 92], space: [140, 175], sea: [140, 168], candy: [80, 105], dream: [75, 98] }[world], g = () => gap(int(...G)), floaty = world === 'space' || world === 'sea';
     let y = 600, icy = false; const map = [R(1300, y)], bits = 3 + Math.min(4, stage >> 1), tapeAt = int(0, bits - 1);
     const cross = { // ways to the next building
@@ -134,6 +156,7 @@
     return { name: 'Delivery ' + stage, world, look: world === 'city' ? any(['day', 'dusk', 'storm', 'night']) : world, map, twist, stage, dark: twist === 'dark', chase: twist === 'rush' ? 90 : 0 };
   }
   function info(id) {
+    if (id === TRAINING) return FIRST;
     if (!(id >= GEN && id < GEN + 900000)) return LIST[id];
     if (!made.has(id)) { if (made.size > 20) made.clear(); made.set(id, course(id)); }
     return made.get(id);
@@ -141,6 +164,7 @@
 
   // Coins: rows along the roofs, and now and then a gem down in a gap for someone brave enough to hang there.
   function coins(out) {
+    if (out.placed) return out.placed.sort((a, b) => a.x - b.x);
     const list = [], roofs = out.solids.filter((s) => s.kind === 'roof'); let k = 0;
     for (const s of roofs) for (let x = Math.max(s.x + 170, 560); x < Math.min(s.x + s.w - 170, out.goal - 150); x += 640, k++) for (let i = 0; i < 3; i++) {
       const at = x + i * 62, top = Math.min(s.y, ...out.solids.filter((q) => ['crate', 'pad', 'belt'].includes(q.kind) && at > q.x - 20 && at < q.x + q.w + 20).map((q) => q.y));
@@ -151,7 +175,7 @@
   }
 
   function make(id) {
-    const L = info(id) || LIST[0], K = WORLDS[L.world], out = { solids: [], balls: [], winds: [], zones: [], portals: [], tapes: [], checkpoints: [150], look: L.look, world: L.world, twist: L.twist || '', dark: !!L.dark, chaseSpeed: L.chase || 0, grav: K.grav * (L.twist === 'moon' ? 0.65 : 1), drag: K.drag || 0, run: K.run || 1, reach: K.reach };
+    const L = info(id) || LIST[0], K = WORLDS[L.world], out = { solids: [], balls: [], winds: [], zones: [], portals: [], tapes: [], machines: [], checkpoints: [150], safe: !!L.safe, placed: K.bonus || L.safe ? [] : null, look: L.look, world: L.world, twist: L.twist || '', dark: !!L.dark, chaseSpeed: L.chase || 0, grav: K.grav * (L.twist === 'moon' ? 0.65 : 1), drag: K.drag || 0, run: K.run || 1, reach: K.reach };
     let from = null, x = -400, prev = 600, low = 0, end = 0;
     L.map.forEach((s, n) => {
       if (s.t === 'gap') { x += s.w; return; }
@@ -167,12 +191,24 @@
         const cx = x + 12 + s.r + s.w / 2; for (let i = 0; i < s.n; i++) out.solids.push({ kind: 'wheel', x: cx, y: prev, w: s.w, h: 26, cx, cy: prev, r: s.r, a: i * Math.PI * 2 / s.n, speed: s.speed, vx: 0 });
         x += s.r * 2 + s.w + 24; return;
       }
+      if (s.t === 'pit') { out.solids.push({ kind: 'deck', x: x - 30, y: prev + s.deep, w: s.w + 60, h: 60, deep: s.deep }); x += s.w; return; }
+      if (s.t === 'seesaw') { // many narrow strips, so feet and cargo can stand on a slope
+        const m = { type: 'seesaw', x: x + s.w / 2, y: s.y, w: s.w, max: s.max * Math.PI / 180, deck: s.deck, c: 0, d: 0 }; out.machines.push(m);
+        for (let q = 0; q < s.w; q += PLANK) out.solids.push({ kind: 'plank', x: x + q, y: s.y, w: PLANK, h: 24, m, off: q + PLANK / 2 - s.w / 2 });
+        if (s.deck) out.solids.push({ kind: 'deck', x: x - 30, y: s.y + s.deck, w: s.w + 60, h: 60 });
+        x += s.w; prev = s.y; return;
+      }
+      if (s.t === 'tracks') {
+        const m = { type: 'tracks', x: x + s.w / 2, y: s.y, w: s.w, c: 0, d: 0 }; out.machines.push(m);
+        for (const k of [-1, 1]) out.solids.push({ kind: 'slab', x: k < 0 ? x : m.x, y: s.y, w: s.w / 2, h: 200, x0: k < 0 ? x : m.x, m, k, vx: 0 });
+        out.solids.push({ kind: 'hatch', x: m.x - 34, y: s.y, w: 68, h: 130, y0: s.y, m }); x += s.w; prev = s.y; return;
+      }
       if (s.t === 'warp') { from = { x: x - 250, y: prev }; x += s.w; return; }
       const has = (t) => s.items.some((i) => i.t === t);
       out.solids.push({ kind: 'roof', x, y: s.y, w: s.w, h: K.thick || 1100, ice: has('ice') || L.twist === 'ice', slow: has('goo') });
       if (L.twist === 'gale' && n) out.winds.push({ x, w: s.w, y: s.y, force: L.stage % 2 ? 420 : -420 });
       if (from) { out.portals.push({ ...from, tx: x + 330, ty: s.y }); from = null; }
-      if (n && s.w >= 500 && L.map[n - 1].t !== 'roof') out.checkpoints.push(x + (L.map[n - 1].t === 'warp' ? 330 : 100));
+      if (n && !out.placed && s.w >= 500 && L.map[n - 1].t !== 'roof') out.checkpoints.push(x + (L.map[n - 1].t === 'warp' ? 330 : 100));
       for (const i of s.items) {
         const at = x + (i.x || 0);
         if (i.t === 'crate') out.solids.push({ kind: 'crate', x: at, y: s.y - i.h, w: i.w, h: i.h, ice: false });
@@ -187,6 +223,11 @@
           if (i.type === 'mine') out.balls.push({ type: 'mine', px: at, py: s.y - i.h, floor: s.y, r: 30, speed: i.speed });
           if (i.type === 'ghost') out.balls.push({ type: 'ghost', px: at, py: s.y - i.h, len: i.reach, r: 32, speed: i.speed });
         }
+        if (i.t === 'machine') { const m = { type: i.type, x: at, y: s.y, w: i.w || 0, ph: i.ph || 0, c: 0, d: 0 }; out.machines.push(m); if (i.type === 'bank') out.solids.push({ kind: 'bank', x: at, y: s.y + 1, w: i.w, h: 40, y0: s.y, m }); }
+        if (i.t === 'door') out.solids.push({ kind: i.kind, x: at, y: s.y - 620, w: i.w, h: 620, y0: s.y - 620, m: out.machines.at(-1) });
+        if (i.t === 'flag') out.checkpoints.push(at);
+        if (i.t === 'coins') for (let k = 0; k < 4; k++) out.placed.push({ x: at + k * 62, y: s.y - 42 });
+        if (i.t === 'gem') out.placed.push({ x: at, y: s.y - i.h, gem: true });
         if (i.t === 'zone') out.zones.push({ type: i.type, x: at, w: i.w, y: s.y, h: i.type === 'laser' ? 520 : 330, period: i.period, on: i.on, ph: i.ph });
         if (i.t === 'rise') out.winds.push({ x: at, w: i.w, y: s.y, h: i.h, force: 0, up: 1 });
         if (i.t === 'tape') out.tapes.push({ x: at, y: s.y - i.h });
@@ -197,5 +238,5 @@
     Object.assign(out, { goal: x - 440, goalY: end, pit: low + K.deep, brink: low + Math.max(100, K.deep - 450) });
     out.coins = coins(out); return out;
   }
-  return { LIST, WORLDS, TWISTS, info, stageId, make };
+  return { LIST, MAIN, TRAINING, WORLDS, TWISTS, info, stageId, make };
 });
